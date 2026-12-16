@@ -1,5 +1,5 @@
 const PREFIX = 'video-compressor:' + self.registration.scope + ':';
-const SHELL = PREFIX + 'shell-v2';
+const SHELL = PREFIX + 'shell-v3';
 const MEDIA = PREFIX + 'media-1.66.7';
 const files = ['./','./index.html','./app.js','./assets/style.css','./assets/settings.js','./assets/timeline.js','./assets/media-worker.js','./assets/pwa.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-maskable.png','./manifest.webmanifest'];
 const urls = new Set(files.map(path => new URL(path,self.registration.scope).href));
