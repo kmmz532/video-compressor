@@ -62,6 +62,19 @@ try {
   await page.locator('#theme-preference').selectOption('dark');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),'dark');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(17, 19, 24)');
+  async function checkTooltipTheme(dark) {
+    await page.locator('[data-help="help-cache"]').hover();
+    const tip = page.locator('#help-cache');
+    await tip.waitFor({state:'visible'});
+    const colors = await tip.evaluate(el=>{
+      const style = getComputedStyle(el);
+      return [style.backgroundColor,style.color];
+    });
+    assert.deepEqual(colors,dark ? ['rgb(41, 44, 53)','rgb(227, 226, 233)'] : ['rgb(255, 255, 255)','rgb(26, 27, 33)']);
+    await page.keyboard.press('Escape');
+    await tip.waitFor({state:'hidden'});
+  }
+  await checkTooltipTheme(true);
   await page.locator('#storage-close').click();
   await page.reload();
   assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
@@ -69,6 +82,7 @@ try {
   await page.locator('#theme-preference').selectOption('light');
   await page.emulateMedia({colorScheme:'dark'});
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),'light');
+  await checkTooltipTheme(false);
   await page.locator('#theme-preference').selectOption('auto');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(17, 19, 24)');
   await page.emulateMedia({colorScheme:'light'});
