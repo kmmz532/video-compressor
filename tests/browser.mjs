@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const dir = mkdtempSync(join(tmpdir(), 'video-compressor-'));
+const browser = await chromium.launch({ headless: true });
+try {
+  const page = await browser.newPage({ acceptDownloads: true });
+  page.on('pageerror', error => console.error(error));
+  await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
+  await page.locator('#file').setInputFiles(process.argv[2]);
+  await page.waitForFunction(() => !document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 60000 });
+  assert.equal(await page.locator('#editor').isVisible(), true, await page.locator('#status').textContent());
+  await page.locator('#format').selectOption('webm');
+  await page.locator('#start').fill('0.25');
+  await page.locator('#end').fill('1.25');
+  await page.locator('#bitrate').fill('0.3');
+  await page.locator('#run').click();
+  await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
+  assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
+  const pending = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const download = await pending;
+  const path = join(dir, 'output.webm');
+  await download.saveAs(path);
+  const probe = JSON.parse(execFileSync('ffprobe', ['-v','error','-show_streams','-show_format','-of','json',path], { encoding: 'utf8' }));
+  assert.ok(Math.abs(Number(probe.format.duration) - 1) < .2, probe.format.duration);
+  assert.ok(probe.streams.some(t => t.codec_type === 'video' && t.codec_name === 'vp9' && t.width === 320 && t.height === 240));
+  assert.ok(probe.streams.some(t => t.codec_type === 'audio' && t.codec_name === 'opus'));
+  await page.locator('#mode').selectOption('trim');
+  await page.locator('#reset-trim').click();
+  await page.locator('#mute').check();
+  await page.locator('#run').click();
+  await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
+  assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
+  const next = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const muted = join(dir, 'muted.webm');
+  await (await next).saveAs(muted);
+  const tracks = JSON.parse(execFileSync('ffprobe', ['-v','error','-show_streams','-of','json',muted], {encoding:'utf8'})).streams;
+  assert.ok(tracks.some(t => t.codec_type === 'video'));
+  assert.ok(!tracks.some(t => t.codec_type === 'audio'));
+  console.log('Browser conversion, trimming, download and audio removal passed.');
+} finally {
+  await browser.close();
+  rmSync(dir, { recursive: true, force: true });
+}

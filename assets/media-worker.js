@@ -21,7 +21,7 @@ self.onmessage = async ({ data }) => {
   let input, output, conversion, writable, tempRoot, tempFile, keepTemp = false;
   try {
     const m = await library();
-    input = new m.Input({ source: new m.BlobSource(data.file), formats: [m.MP4, m.QTFF, m.MATROSKA, m.WEBM, m.MPEG_TS, m.OGG, m.AVI].filter(Boolean) });
+    input = new m.Input({ source: new m.BlobSource(data.file), formats: [m.MP4, m.QTFF, m.MATROSKA, m.WEBM, m.MPEG_TS, m.OGG] });
     const { video, audio, info } = await metadata(input);
     if (data.type === 'inspect') {
       self.postMessage({ type: 'metadata', info });

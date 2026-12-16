@@ -178,7 +178,7 @@ $('settings').addEventListener('submit', event => {
       void removeTemp(tempName);
       status(message.message, true);
     } else {
-      const blob = message.blob;
+      const blob = message.blob.type === message.mime ? message.blob : message.blob.slice(0, message.blob.size, message.mime);
       resultTemp = message.tempName;
       resultUrl = URL.createObjectURL(blob);
       $('download').href = resultUrl;

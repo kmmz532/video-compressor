@@ -6,6 +6,6 @@ Compression explicitly re-encodes selected tracks. Trim mode asks Mediabunny to 
 
 ## Validation
 
-Run npm test for pure settings and node syntax checks. Browser acceptance: use small H.264/AAC and VP9/Opus samples, verify output playback, track presence, duration, dimensions, cancellation, repeated jobs, unsupported codecs, and OPFS vs buffer paths. Compare elapsed time, output size, and memory on the same device with identical input/settings before making performance claims. Browser and performance verification still required.
+Run npm test for pure settings and node syntax checks. Browser acceptance: use small H.264/AAC and VP9/Opus samples, verify output playback, track presence, duration, dimensions, cancellation, repeated jobs, unsupported codecs, and OPFS vs buffer paths. Compare elapsed time, output size, and memory on the same device with identical input/settings before making performance claims. CI also generates a VP9/Opus fixture, compresses and trims it through Chromium, and inspects the downloaded media with ffprobe. Real-device cross-browser and performance verification still required.
 
 Previous product code is retained in archive-repodesk.
