@@ -48,3 +48,5 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}header{disp
 .storage-button{display:inline-grid;place-items:center;padding:8px;width:36px;height:36px}.storage-button svg{display:block}#storage-dialog{color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px)}#storage-dialog::backdrop{background:#0007}#storage-dialog>.section-head{margin-bottom:16px}#storage-status{margin:8px 0 0;font-size:.85rem}#storage-status:empty{display:none}
 
 #compat-usage{margin:8px 0 0;font-size:.85rem;font-variant-numeric:tabular-nums}
+
+#compat-progress-box{margin-top:12px}#compat-progress-text{font-size:.8rem;font-variant-numeric:tabular-nums}

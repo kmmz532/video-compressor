@@ -1,5 +1,5 @@
 const PREFIX = 'video-compressor:' + self.registration.scope + ':';
-const SHELL = PREFIX + 'shell-v19';
+const SHELL = PREFIX + 'shell-v20';
 const MEDIA = PREFIX + 'media-1.66.7';
 const COMPAT = PREFIX + 'compat-0.12.10';
 const files = ['./index.html','./app.js','./assets/style.css','./assets/settings.js','./assets/timeline.js','./assets/media-worker.js','./assets/worker-client.js','./assets/compatibility.js','./assets/pwa.js','./assets/help.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-maskable.png','./manifest.webmanifest'];
@@ -44,6 +44,8 @@ self.addEventListener('fetch', event => {
   } else if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/mediabunny@1.66.7/+esm') {
     event.respondWith(cachedMedia(req,MEDIA));
   } else if (url.origin === 'https://cdn.jsdelivr.net' && compatPaths.includes(url.pathname)) {
-    event.respondWith(cachedMedia(req,COMPAT,true));
+    // Explicit offline download streams directly to CacheStorage in the page.
+    // Bypass this handler to avoid storing the same response twice.
+    if (req.cache !== 'no-store') event.respondWith(cachedMedia(req,COMPAT,true));
   }
 });

@@ -50,7 +50,11 @@ function configureStorage(reg) {
   ]);
   const total = [...sizes.values()].reduce((sum,size)=>sum+size,0);
   const mib = bytes => bytes ? (bytes / 1024 ** 2).toFixed(2) + ' MiB' : '0 B';
-  let pending, snapshot, changing = false;
+  const progress = document.getElementById('compat-progress');
+  const progressText = document.getElementById('compat-progress-text');
+  const progressBox = document.getElementById('compat-progress-box');
+  const cancel = document.getElementById('compat-cancel');
+  let pending, snapshot, changing = false, download;
   async function readStorage() {
     const enabled = await caches.has(cacheName);
     const urls = enabled ? new Set((await (await caches.open(cacheName)).keys()).map(req=>req.url)) : new Set();
@@ -59,7 +63,8 @@ function configureStorage(reg) {
   }
   function showSnapshot(value) {
     snapshot = value;
-    checkbox.checked = value.enabled;
+    checkbox.checked = value.enabled && value.stored === total;
+    checkbox.indeterminate = value.enabled && value.stored < total;
     usage.textContent = '保存済み（概算）: ' + mib(value.stored) + ' / ' + mib(total);
   }
   function refresh() {
@@ -72,7 +77,7 @@ function configureStorage(reg) {
       new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Cache lookup timed out')),2000);}),
     ]).then(value=>{
       showSnapshot(value);
-      status.textContent = '';
+      status.textContent = value.enabled && value.stored < total ? '保存が未完了。チェックすると不足分を取得する。' : '';
     }).catch(()=>{
       if (!snapshot) usage.textContent = '保存済み容量: 不明 / ' + mib(total);
       status.textContent = '保存状況を確認できない。開き直して再確認できる。';
@@ -91,22 +96,99 @@ function configureStorage(reg) {
     dialog.showModal();
     if (!changing) void refresh();
   });
-  document.getElementById('storage-close').addEventListener('click', () => dialog.close());
+  const close = document.getElementById('storage-close');
+  close.addEventListener('click', () => { if (!changing) dialog.close(); });
+  dialog.addEventListener('cancel',event=>{if(changing) event.preventDefault();});
+  cancel.addEventListener('click',()=>download?.abort());
+
+  function showProgress(bytes) {
+    const value = Math.min(total,bytes);
+    progress.value = value;
+    progressText.textContent = mib(value) + ' / ' + mib(total) + ' · ' + Math.floor(value/total*100) + '%';
+  }
+
+  async function saveRuntime(signal) {
+    const cache = await caches.open(cacheName);
+    let stored = 0;
+    for (const [url,size] of sizes) {
+      signal.throwIfAborted();
+      if (await cache.match(url)) {
+        stored += size;
+        showProgress(stored);
+        continue;
+      }
+      const response = await fetch(url,{cache:'no-store',signal});
+      if (!response.ok || !response.body) throw new Error('ライブラリを取得できない（HTTP ' + response.status + '）。');
+      let received = 0, last = 0;
+      const stream = response.body.pipeThrough(new TransformStream({
+        transform(chunk,controller) {
+          received += chunk.byteLength;
+          const now = performance.now();
+          if (now-last >= 80) {
+            showProgress(stored + Math.min(size,received));
+            last = now;
+          }
+          controller.enqueue(chunk);
+        },
+      }),{signal});
+      // Fetch exposes decoded bytes. Do not retain compressed transfer headers.
+      const headers = new Headers(response.headers);
+      headers.delete('content-encoding');
+      headers.delete('content-length');
+      await cache.put(url,new Response(stream,{status:response.status,statusText:response.statusText,headers}));
+      signal.throwIfAborted();
+      stored += size;
+      showProgress(stored);
+      showSnapshot({enabled:true,stored});
+      checkbox.checked = true;
+      checkbox.indeterminate = false;
+    }
+    return {enabled:true,stored};
+  }
   checkbox.addEventListener('change', async () => {
+    if (changing) return;
+    const enabled = checkbox.checked;
     changing = true;
     checkbox.disabled = true;
+    close.disabled = true;
     try {
-      const enabled = checkbox.checked;
-      if (enabled) await caches.open(cacheName);
-      else await caches.delete(cacheName);
-      // Enabling an empty cache or deleting it has a known immediate result.
-      showSnapshot({enabled,stored:enabled ? snapshot?.stored ?? 0 : 0});
-      status.textContent = enabled ? '次回使用時に保存する。' : '互換キャッシュを削除した。';
-    } catch {
-      if (snapshot) checkbox.checked = snapshot.enabled;
-      status.textContent = 'ストレージ設定を変更できない。';
+      if (enabled) {
+        download = new AbortController();
+        checkbox.indeterminate = false;
+        progress.max = total;
+        showProgress(snapshot?.stored ?? 0);
+        progressBox.hidden = false;
+        cancel.disabled = false;
+        status.textContent = 'ダウンロード中…';
+        showSnapshot(await saveRuntime(download.signal));
+        status.textContent = '保存完了。オフラインでも利用できる。';
+      } else {
+        await caches.delete(cacheName);
+        showSnapshot({enabled:false,stored:0});
+        status.textContent = '互換キャッシュを削除した。';
+      }
+    } catch (error) {
+      const aborted = download?.signal.aborted;
+      if (enabled) {
+        // No partially saved runtime is advertised as offline-ready.
+        try {
+          await caches.delete(cacheName);
+          showSnapshot({enabled:false,stored:0});
+          status.textContent = aborted ? 'ダウンロードをキャンセルした。' : '保存に失敗した。ネット接続や空き容量を確認して再試行してほしい。';
+        } catch {
+          snapshot = null;
+          usage.textContent = '保存済み容量: 不明 / ' + mib(total);
+          status.textContent = '途中のキャッシュを削除できない。開き直して確認してほしい。';
+        }
+      } else {
+        if (snapshot) showSnapshot(snapshot);
+        status.textContent = 'ストレージ設定を変更できない。';
+      }
     } finally {
+      download = null;
       changing = false;
+      progressBox.hidden = true;
+      close.disabled = false;
       checkbox.disabled = !snapshot;
     }
   });

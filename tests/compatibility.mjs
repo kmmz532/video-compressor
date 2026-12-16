@@ -15,9 +15,28 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
   assert.equal(await page.locator('#cache-compat').isChecked(),false);
   assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 0 B / 30.85 MiB');
+  // Cancel a pending real download request deterministically, then retry normally.
+  await page.evaluate(()=>{
+    const original=window.fetch;
+    window.fetch=(url,options)=>String(url).endsWith('/ffmpeg-core.js') ? new Promise((resolve,reject)=>{
+      if(options.signal.aborted) reject(options.signal.reason);
+      else options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
+    }) : original(url,options);
+    window.restoreFetch=()=>{window.fetch=original;};
+  });
   await page.locator('#cache-compat').check();
+  await page.locator('#compat-progress-box').waitFor({state:'visible'});
+  await page.locator('#compat-cancel').click();
   await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
+  assert.equal(await page.locator('#cache-compat').isChecked(),false);
+  assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 0 B / 30.85 MiB');
+  await page.evaluate(()=>window.restoreFetch());
+  await page.locator('#cache-compat').check();
+  await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled,null,{timeout:120000});
+  assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 30.85 MiB / 30.85 MiB');
+  assert.ok(await page.locator('#cache-compat').isChecked());
   await page.locator('#storage-close').click();
+  await page.context().setOffline(true);
   await page.locator('#file').setInputFiles(process.argv[2]);
   await page.waitForFunction(()=>!document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
   assert.ok(await page.locator('#editor').isVisible(),await page.locator('#status').textContent());
