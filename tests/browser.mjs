@@ -15,6 +15,7 @@ try {
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
       constructor(...args) { super(...args); window.workerStarts++; }
+      postMessage(data,...args) { if(data.type==='convert') window.convertCalls=(window.convertCalls||0)+1; return super.postMessage(data,...args); }
       set onmessage(handler) {
         super.onmessage = event => {
           if (window.holdDone && event.data.type === 'done') window.releaseDone = () => handler(event);
@@ -117,6 +118,13 @@ try {
   assert.ok(probe.streams.some(t => t.codec_type === 'video' && t.codec_name === 'vp9' && t.width === 320 && t.height === 240));
   assert.ok(probe.streams.some(t => t.codec_type === 'audio' && t.codec_name === 'opus'));
   assert.equal(await page.evaluate(()=>window.workerStarts),1,'inspection and first conversion reuse the worker');
+  assert.equal(await page.locator('#estimate-label').textContent(),'処理後の容量');
+  assert.ok(!(await page.locator('#estimate').textContent()).includes('約'));
+  const calls = await page.evaluate(()=>window.convertCalls);
+  const repeated = page.waitForEvent('download',{timeout:30000});
+  await page.locator('#run').click();
+  await repeated;
+  assert.equal(await page.evaluate(()=>window.convertCalls),calls,'same settings must reuse the existing output');
   await page.locator('#auto-download').uncheck();
   assert.ok(!(await page.locator('#run').textContent()).includes('ダウンロード'));
   await page.locator('#auto-download').check();
@@ -124,6 +132,8 @@ try {
   const countDownloads = () => manualDownloads++;
   page.on('download', countDownloads);
   await page.locator('#mode').selectOption('trim');
+  assert.equal(await page.locator('#estimate-label').textContent(),'推定容量');
+  assert.equal(await page.locator('#result-heading').textContent(),'前回の処理結果');
   await page.locator('#reset-trim').click();
   await page.locator('#mute').check();
   await page.evaluate(()=>{window.holdDone=true;window.downloadClicks=0;document.querySelector('#download').addEventListener('click',()=>window.downloadClicks++);});

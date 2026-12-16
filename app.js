@@ -1,4 +1,4 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates } from './assets/settings.js';
+import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates, conversionKey, calibratedEstimate } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
@@ -6,6 +6,7 @@ let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'normal', requestedAudio = 128;
 let progressTimer, progressValue = null, progressStarted = 0;
+let lastResult = null;
 const nativeGroup = document.createElement('optgroup');
 nativeGroup.label = '通常形式';
 const compatGroup = document.createElement('optgroup');
@@ -37,6 +38,7 @@ function releaseResult() {
   resultUrl = null;
   void removeTemp(resultTemp);
   resultTemp = null;
+  lastResult = null;
   $('result').hidden = true;
 }
 
@@ -55,8 +57,22 @@ function setBusy(value) {
   }
 }
 
+function currentResult(s = settings()) {
+  return !!lastResult && !!resultUrl && lastResult.key === conversionKey(s);
+}
+
 function updateActionLabel() {
-  $('run').textContent = ($('mode').value === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
+  const same = !!info && currentResult();
+  $('run').textContent = same
+    ? ($('auto-download').checked ? 'もう一度ダウンロード' : '処理結果を表示')
+    : ($('mode').value === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
+}
+
+function revealResult() {
+  $('result').hidden = false;
+  $('result-heading').focus({preventScroll:true});
+  $('result').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  if ($('auto-download').checked) $('download').click();
 }
 
 function updateProgressTime() {
@@ -137,10 +153,17 @@ function update() {
   $('compat-note').hidden = !compat;
   $('compat-note').textContent = oversized ? '互換処理の容量上限を超えている' : '互換処理 · 通常より時間がかかる場合がある';
   if (oversized) $('run').disabled = true;
+  const same = currentResult(s);
+  $('result-heading').textContent = same ? '処理結果' : '前回の処理結果';
+  const prediction = bytes === null ? null : calibratedEstimate(bytes,conversionKey(s),lastResult);
+  const displayBytes = same ? lastResult.bytes : prediction?.bytes;
+  const measured = same || prediction?.measured;
+  $('estimate-label').textContent = measured ? '処理後の容量' : '推定容量';
   $('estimate').textContent = !valid ? '範囲を確認'
+    : displayBytes != null ? formatBytes(file.size) + ' → ' + (measured ? '' : '約 ') + formatBytes(displayBytes) + '（' + Math.abs(Math.round((1-displayBytes/file.size)*100)) + '% ' + (displayBytes <= file.size ? '削減' : '増加') + '）' + (targetMode && !measured ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '')
     : s.mode !== 'compress' ? '再圧縮の有無により変動'
-    : bytes === null ? (auto ? 'これ以上の圧縮は困難' : '指定容量が対応範囲外')
-    : formatBytes(file.size) + ' → 約 ' + formatBytes(bytes) + '（' + Math.abs(Math.round((1-bytes/file.size)*100)) + '% ' + (bytes <= file.size ? '削減' : '増加') + '）' + (targetMode ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '');
+    : auto ? 'これ以上の圧縮は困難' : '指定容量が対応範囲外';
+  if(same && !busy) $('run').disabled = false;
 }
 
 function setRange(start, end) {
@@ -313,6 +336,7 @@ $('settings').addEventListener('submit', event => {
   if (busy || !file || !info || $('run').disabled) return;
   const s = settings();
   if (!validRange(s.start,s.end,info.duration)) return;
+  if (currentResult(s)) { revealResult(); return; }
   releaseResult();
   stopThumbnails();
   $('preview').pause();
@@ -341,6 +365,7 @@ $('settings').addEventListener('submit', event => {
       const blob = message.blob.type === message.mime ? message.blob : message.blob.slice(0, message.blob.size, message.mime);
       resultTemp = message.tempName;
       resultUrl = URL.createObjectURL(blob);
+      lastResult = {key:conversionKey(s),bytes:blob.size};
       $('download').href = resultUrl;
       $('download').download = outputName(file.name,fileFormat(s.format),s.mode);
       $('output-preview').src = resultUrl;
@@ -358,10 +383,7 @@ $('settings').addEventListener('submit', event => {
     tempName = null;
     setBusy(false);
     if (message.type === 'done') {
-      // Keep the result discoverable even if the browser blocks an automatic download.
-      $('result-heading').focus({preventScroll:true});
-      $('result').scrollIntoView({block:'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
-      if ($('auto-download').checked) $('download').click();
+      revealResult();
     }
     startThumbnails();
   });

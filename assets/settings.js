@@ -139,3 +139,16 @@ const COMPAT_CODECS = new Set(['avc','vp8','vp9','mpeg4','mjpeg','flv1','wmv2','
 export function availableCodecs(format, compatibility = false) {
   return FORMATS[format].codecs.filter(codec => !compatibility || COMPAT_CODECS.has(codec));
 }
+
+export function conversionKey(s) {
+  return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.mute,s.strip]);
+}
+
+export function calibratedEstimate(estimated, key, previous) {
+  if (!Number.isFinite(estimated) || estimated <= 0) return null;
+  // Only measured results for identical settings are authoritative.
+  // Do not extrapolate across codecs, content or quality settings.
+  return previous?.key === key && Number.isFinite(previous.bytes) && previous.bytes > 0
+    ? {bytes:previous.bytes, measured:true}
+    : {bytes:estimated, measured:false};
+}

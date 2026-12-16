@@ -93,3 +93,13 @@ test('acceleration preference remains a validated hint', async () => {
   assert.equal(accelerationPreference('prefer-software'),'prefer-software');
   assert.throws(()=>accelerationPreference('gpu'));
 });
+
+test('measured estimates only reuse identical effective settings', async () => {
+  const { conversionKey, calibratedEstimate } = await import('../assets/settings.js');
+  const s={start:0,end:10,mode:'compress',format:'mp4',codec:'auto',acceleration:'no-preference',resolution:1280,fps:30,bitrate:1,audioBitrate:128,mute:false,strip:true};
+  const key=conversionKey(s);
+  assert.equal(conversionKey({...s}),key);
+  for(const changed of [{end:9},{format:'webm'},{codec:'avc'},{acceleration:'prefer-hardware'},{bitrate:2},{audioBitrate:64},{mute:true},{strip:false},{fps:24},{resolution:854},{mode:'trim'}]) assert.notEqual(conversionKey({...s,...changed}),key);
+  assert.deepEqual(calibratedEstimate(2000,key,{key,bytes:1000}),{bytes:1000,measured:true});
+  assert.deepEqual(calibratedEstimate(2000,key,{key:'other',bytes:1000}),{bytes:2000,measured:false});
+});

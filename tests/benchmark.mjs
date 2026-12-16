@@ -51,6 +51,15 @@ try {
     const cases=[['vp8','no-preference'],['vp9','no-preference'],['vp8','prefer-hardware'],['vp8','prefer-software']];
     for(const [codec,acceleration] of cases){
       for(let run=1;run<=2;run++){
+        // Force a different output before each repeated identical-settings run.
+        // The application otherwise correctly reuses the last result.
+        await page.evaluate(()=>{window.lastBenchmarkMetric=null;});
+        await page.locator('#format').selectOption('mkv');
+        await page.locator('#codec').selectOption('vp8');
+        await page.locator('#run').click();
+        await page.waitForFunction(()=>!document.querySelector('#result').hidden||document.querySelector('#status').classList.contains('error'),null,{timeout:90000});
+        assert.ok(await page.locator('#result').isVisible(),await page.locator('#status').textContent());
+        await page.locator('#format').selectOption('webm');
         await page.locator('#codec').selectOption(codec);
         await page.locator('#acceleration').selectOption(acceleration);
         await page.evaluate(()=>{window.lastBenchmarkMetric=null;});
