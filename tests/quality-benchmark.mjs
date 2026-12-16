@@ -4,7 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {basename,join} from 'node:path';
 import assert from 'node:assert/strict';
-import {sourceQuality,automaticRates,assessConversion,defaultFormat} from '../assets/settings.js';
+import {sourceQuality,automaticRates,assessConversion,defaultFormat,minimumVideoRate} from '../assets/settings.js';
 import {sampleComplexity,candidateFactor} from './quality-analysis.mjs';
 
 const [outDir,...sources]=process.argv.slice(2);
@@ -58,7 +58,7 @@ try {
     const info=metadata.info,preset=sourceQuality(info,inputBytes);
     const candidate=candidateFactor(features);
     for(const [variant,multiplier] of [['baseline',1],['content-candidate',candidate],['rate-80pct',.8]]){
-      const rates=automaticRates(info,inputBytes,0,0,preset.factor*multiplier,preset.audioBitrate);
+      const rates=automaticRates(info,inputBytes,0,0,preset.factor*multiplier,preset.audioBitrate,minimumVideoRate(info,format));
       const s={start:0,end:info.duration,mode:'compress',format,codec:'auto',acceleration:'no-preference',resolution:0,fps:0,...rates,mute:false,strip:true,rateMode:'auto'};
       const assessment=assessConversion(s,info,inputBytes);
       const row={source:basename(source),variant,format,features,rateFactor:preset.factor*multiplier,inputBytes,inputVideoBytes:ref.bytes,sourceTracks,estimatedBytes:assessment.bytes,videoMbps:rates.bitrate,audioKbps:rates.audioBitrate};

@@ -76,8 +76,8 @@
 <div id="compression" class="fields">
 <div class="fields two"><label>最大解像度<select id="resolution"><option value="0">元のサイズ</option><option value="3840">2160p相当</option><option value="2560">1440p相当</option><option value="1920">1080p相当</option><option value="1280" selected>720p相当</option><option value="854">480p相当</option><option value="640">360p相当</option></select></label>
 <label>フレームレート<select id="fps"><option value="0">元のまま</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label></div>
-<div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" data-help="help-size" aria-label="容量の指定方法の説明">?</button><div id="help-size" class="help-tooltip" popover="manual">自動では品質・解像度・FPSに応じて映像ビットレートを変更する。固定ビットレート・目標容量では解像度やFPSを変えても推定容量が変わらないことがある。</div></div><select id="rate-mode"><option value="auto">自動</option><option value="bitrate">固定ビットレート</option><option value="size">目標ファイル容量</option></select></div>
-<label id="bitrate-setting">映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.1" max="100" step="any" value="2.5" required></label>
+<div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" data-help="help-size" aria-label="容量の指定方法の説明">?</button><div id="help-size" class="help-tooltip" popover="manual">自動では品質・解像度・FPSに応じて映像ビットレートを変更する。固定ビットレート・目標容量では解像度やFPSを変えても推定容量が変わらないことがある。低いビットレートはコーデックや端末によって対応しない場合があり、推定容量も保証されない。</div></div><select id="rate-mode"><option value="auto">自動</option><option value="bitrate">固定ビットレート</option><option value="size">目標ファイル容量</option></select></div>
+<label id="bitrate-setting">映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.008" max="100" step="any" value="2.5" required></label>
 <label id="target-setting" hidden>目標ファイル容量（MiB）<input id="target-size" type="number" min="0.01" max="1048576" step="any" value="10" disabled required></label>
 <label id="audio-setting">音声ビットレート（kbps）<select id="audio-bitrate"><option>16</option><option>24</option><option>32</option><option>48</option><option>64</option><option>96</option><option selected>128</option><option>192</option><option>256</option></select></label>
 </div>
@@ -92,7 +92,7 @@
 <div id="progress-box" hidden><div class="section-head"><strong id="progress-text" role="status">処理の準備中…</strong><span id="progress-percent" aria-hidden="true"></span></div><progress id="progress" max="1" aria-label="処理の進捗"></progress><p id="progress-time" class="muted"></p><button id="cancel" type="button" class="quiet">キャンセル</button></div>
 <div id="action-status"></div>
 </div>
-<section id="result" class="result" aria-labelledby="result-heading" hidden><div><h2 id="result-heading" tabindex="-1">処理結果</h2><p id="result-info"></p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video><p id="output-preview-note" class="muted" hidden>このブラウザでは出力動画を再生できない。ダウンロードして確認できる。</p></section>
+<section id="result" class="result" aria-labelledby="result-heading" hidden><div><h2 id="result-heading" tabindex="-1">処理結果</h2><p id="result-info"></p><p id="no-saving-note" class="muted" hidden>元の動画より小さくならなかった。容量削減だけが目的なら元の動画を使うことを推奨する。</p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video><p id="output-preview-note" class="muted" hidden>このブラウザでは出力動画を再生できない。ダウンロードして確認できる。</p></section>
 </form>
 </section>
 

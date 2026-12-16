@@ -43,6 +43,13 @@ export function accelerationPreference(value = 'no-preference') {
 
 export const AUDIO_RATES = [16,24,32,48,64,96,128,192,256];
 
+// Application policy, not a guarantee that every device/codec supports this rate.
+export const MIN_NATIVE_VIDEO_MBPS = .008;
+export const MIN_COMPAT_VIDEO_MBPS = .1;
+export function minimumVideoRate(info,format) {
+  return info?.compatibility || FORMATS[format]?.compatibility ? MIN_COMPAT_VIDEO_MBPS : MIN_NATIVE_VIDEO_MBPS;
+}
+
 // Source-aware quality preset: preserve spatial/temporal resolution and aim for
 // a modest reduction on already efficient inputs, a larger one on dense inputs.
 // Bitrate density is a heuristic, not a perceptual-quality measurement.
@@ -63,7 +70,7 @@ export function qualityPreset(name, info, sourceBytes) {
 }
 
 // Budget the entire container, not just the video track.
-export function automaticRates(info, sourceBytes, resolution, fps, factor, requestedAudio = 0) {
+export function automaticRates(info, sourceBytes, resolution, fps, factor, requestedAudio = 0, minVideo = MIN_COMPAT_VIDEO_MBPS) {
   const d = dimensions(info.width, info.height, resolution);
   const pixels = (d.width || info.width) * (d.height || info.height);
   const originalPixels = Math.max(1, info.width * info.height);
@@ -72,14 +79,14 @@ export function automaticRates(info, sourceBytes, resolution, fps, factor, reque
   const sourceRate = sourceBytes * 8 / info.duration / 1e6;
   const ceiling = sourceRate * .95 * .96;
   const minimumAudio = requestedAudio > 0 ? AUDIO_RATES[0] : 0;
-  const minimum = .1 + minimumAudio / 1000;
+  const minimum = minVideo + minimumAudio / 1000;
   if (!Number.isFinite(ceiling) || ceiling < minimum) return { bitrate: NaN, audioBitrate: minimumAudio };
   const scale = Math.pow(pixels / originalPixels, .75) * Math.pow(frameRatio, .7);
   const budget = Math.min(ceiling, Math.max(minimum, sourceRate * .96 * factor * scale));
-  const audioCap = Math.min(requestedAudio, (budget - .1) * 1000, Math.max(minimumAudio, budget * 300));
+  const audioCap = Math.min(requestedAudio, (budget - minVideo) * 1000, Math.max(minimumAudio, budget * 300));
   const audioBitrate = requestedAudio > 0 ? AUDIO_RATES.filter(rate => rate <= audioCap + 1e-7).at(-1) ?? minimumAudio : 0;
   const bitrate = Math.min(100, Math.floor((budget - audioBitrate / 1000 + 1e-10) * 1e6) / 1e6);
-  return { bitrate: bitrate >= .1 ? bitrate : NaN, audioBitrate };
+  return { bitrate: bitrate >= minVideo ? bitrate : NaN, audioBitrate };
 }
 
 export function automaticBitrate(info, sourceBytes, resolution, fps, factor) {
@@ -118,10 +125,11 @@ export function outputName(name, format, mode) {
   return (name.replace(/\.[^.]+$/, '') || 'video') + (mode === 'trim' ? '-edited.' : '-compressed.') + format;
 }
 
-export function targetBitrate(targetMiB, seconds, audioKbps) {
+export function targetBitrate(targetMiB, seconds, audioKbps, minVideo = MIN_COMPAT_VIDEO_MBPS) {
   if (![targetMiB, seconds, audioKbps].every(Number.isFinite) || targetMiB < .01 || targetMiB > 1048576 || seconds <= 0 || audioKbps < 0) return NaN;
   const rate = (targetMiB * 1024 ** 2 * 8 * .96 / seconds - audioKbps * 1000) / 1e6;
-  return rate >= .1 && rate <= 100 ? Math.floor(rate * 1e6) / 1e6 : NaN;
+  const rounded = Math.floor(rate * 1e6) / 1e6;
+  return rounded >= minVideo && rounded <= 100 ? rounded : NaN;
 }
 export function clock(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -166,13 +174,14 @@ export function conversionKey(s) {
 
 export function resolveRates(info, sourceBytes, s) {
   const audio = info.hasAudio && !s.mute;
+  const minVideo = minimumVideoRate(info,s.format);
   if (s.rateMode === 'auto') {
     return automaticRates(info, sourceBytes, s.resolution, s.fps,
-      qualityPreset(s.quality, info, sourceBytes).factor, audio ? s.requestedAudio : 0);
+      qualityPreset(s.quality, info, sourceBytes).factor, audio ? s.requestedAudio : 0, minVideo);
   }
   const audioBitrate = audio ? s.audioBitrate : 0;
   return { audioBitrate, bitrate: s.rateMode === 'size'
-    ? targetBitrate(s.target, s.end-s.start, audioBitrate) : s.bitrate };
+    ? targetBitrate(s.target, s.end-s.start, audioBitrate, minVideo) : s.bitrate };
 }
 
 export function assessConversion(s, info, sourceBytes) {
@@ -184,7 +193,7 @@ export function assessConversion(s, info, sourceBytes) {
   const codecValid = !!format && (s.codec === 'auto' || (s.codec === 'fast' && !compatibility) || availableCodecs(s.format,compatibility).includes(s.codec));
   const audioRequired = info.hasAudio && !s.mute;
   const audioRate = audioRequired ? s.audioBitrate : 0;
-  const rateValid = !compress || (Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
+  const rateValid = !compress || (Number.isFinite(s.bitrate) && s.bitrate >= minimumVideoRate(info,s.format) && s.bitrate <= 100
     && (!audioRequired || AUDIO_RATES.includes(audioRate)));
   const bytes = range && compress && rateValid ? estimatedOutputBytes(s.end-s.start,s.bitrate,audioRate) : null;
   const oversized = compatibility && (sourceBytes > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));

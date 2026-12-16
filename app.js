@@ -1,4 +1,4 @@
-import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion } from './assets/settings.js';
+import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion, minimumVideoRate } from './assets/settings.js';
 import { renderThumbnails, bindTrimHandle, normalizeTrim, adjustTrimBoundary, drawScrubThumbnail } from './assets/timeline.js';
 import { createWorkerClient } from './assets/worker-client.js';
 import { closeHelp } from './assets/help.js';
@@ -41,6 +41,7 @@ function releaseResult() {
   resultTemp = null;
   lastResult = null;
   $('result').hidden = true;
+  $('no-saving-note').hidden = true;
 }
 
 function setBusy(value) {
@@ -99,7 +100,7 @@ function settings() {
   const target = $('rate-mode').value === 'size' ? $('target-size').valueAsNumber : null;
   const resolution = +$('resolution').value, fps = +$('fps').value;
   const { bitrate, audioBitrate } = resolveRates(info, file.size, {
-    start, end, resolution, fps, target, quality,
+    start, end, resolution, fps, target, quality, format: $('format').value,
     rateMode: $('rate-mode').value, bitrate: $('bitrate').valueAsNumber,
     audioBitrate: +$('audio-bitrate').value, requestedAudio, mute: $('mute').checked,
   });
@@ -128,6 +129,7 @@ function update() {
     $('bitrate').value = Number.isFinite(s.bitrate) ? s.bitrate : '';
     if (!s.mute && info.hasAudio) $('audio-bitrate').value = s.audioBitrate;
   }
+  $('bitrate').min = minimumVideoRate(info,s.format);
   $('bitrate-setting').hidden = targetMode;
   $('target-setting').hidden = !targetMode;
   $('bitrate').disabled = busy || s.mode !== 'compress' || targetMode || auto;
@@ -423,6 +425,7 @@ $('settings').addEventListener('submit', event => {
       $('output-preview').src = resultUrl;
       const reduction = (1 - blob.size / file.size) * 100;
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
+      $('no-saving-note').hidden = s.mode !== 'compress' || blob.size < file.size;
       showTargetResult(s,blob.size);
       $('result').hidden = false;
       console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, format:s.format, quality, rateMode:s.rateMode, videoMbps:s.bitrate, audioKbps:s.audioBitrate, sourceAudioKbps:info.audioKbps, resolution:s.resolution, fps:s.fps, duration:s.end-s.start, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });

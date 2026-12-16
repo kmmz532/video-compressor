@@ -153,3 +153,22 @@ test('speed preference and conservative audio copy eligibility',async()=>{
   assert.equal(assessConversion({...s,format:'avi'},info,1000000).valid,false);
   assert.notEqual(conversionKey(s),conversionKey({...s,rateMode:'bitrate'}));
 });
+
+
+test('low-rate native inputs use a smaller budget without weakening compatibility limits',async()=>{
+  const {resolveRates,assessConversion,minimumVideoRate,estimatedOutputBytes}=await import('../assets/settings.js');
+  const info={duration:4,width:640,height:360,fps:30,hasAudio:false};
+  const bytes=12000;
+  const s={start:0,end:4,format:'webm',codec:'auto',mode:'compress',rateMode:'auto',quality:'auto',resolution:0,fps:0,requestedAudio:0,mute:false};
+  const rates=resolveRates(info,bytes,s);
+  assert.ok(rates.bitrate>=.008 && rates.bitrate<.1);
+  assert.ok(estimatedOutputBytes(4,rates.bitrate,0)<bytes);
+  assert.equal(assessConversion({...s,...rates},info,bytes).valid,true);
+  assert.equal(assessConversion({...s,...rates,format:'avi'},info,bytes).valid,false);
+  assert.ok(Number.isNaN(resolveRates(info,bytes,{...s,format:'avi'}).bitrate));
+  assert.equal(minimumVideoRate({...info,compatibility:true},'webm'),.1);
+  assert.ok(Number.isNaN(resolveRates(info,100,{...s}).bitrate));
+  const target={...s,rateMode:'size',target:.01};
+  assert.ok(resolveRates(info,bytes,target).bitrate>=.008);
+  assert.ok(Number.isNaN(resolveRates(info,bytes,{...target,format:'avi'}).bitrate));
+});
