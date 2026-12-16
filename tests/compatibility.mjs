@@ -13,6 +13,7 @@ try {
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller) await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));});
   await page.locator('#storage-app').click();
   assert.equal(await page.locator('#cache-compat').isChecked(),false);
+  assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 0 B / 30.85 MiB');
   await page.locator('#cache-compat').check();
   await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
   await page.locator('#storage-close').click();
@@ -39,9 +40,11 @@ try {
   assert.ok(cacheName);
   assert.ok(await page.evaluate(async name=>(await (await caches.open(name)).keys()).some(req=>req.url.endsWith('.wasm')),cacheName));
   await page.locator('#storage-app').click();
+  assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 30.85 MiB / 30.85 MiB');
   await page.locator('#cache-compat').uncheck();
   await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
   assert.equal(await page.evaluate(name=>caches.has(name),cacheName),false);
+  assert.equal(await page.locator('#compat-usage').textContent(),'保存済み（概算）: 0 B / 30.85 MiB');
   await page.locator('#storage-close').click();
 } finally {
   await browser.close();
