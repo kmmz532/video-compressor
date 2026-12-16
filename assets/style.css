@@ -20,6 +20,7 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}header{disp
   color: var(--text);
   box-shadow: 0 4px 16px light-dark(#0003,#0006);
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.55;
   text-align: left;
   white-space: normal;

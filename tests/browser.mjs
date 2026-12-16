@@ -101,6 +101,10 @@ try {
   await page.locator('[data-help="help-quality"]').hover();
   await page.locator('#help-quality').waitFor({state:'visible'});
   await page.keyboard.press('Escape');
+  await page.locator('[data-help="help-estimate"]').hover();
+  await page.locator('#help-estimate').waitFor({state:'visible'});
+  assert.equal(await page.locator('#help-estimate').evaluate(el=>getComputedStyle(el).fontWeight),'400');
+  await page.keyboard.press('Escape');
   await page.locator('#advanced summary').click();
   await page.locator('#file').setInputFiles(process.argv[2]);
   await page.waitForFunction(() => !document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 60000 });

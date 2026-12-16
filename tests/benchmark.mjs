@@ -38,7 +38,7 @@ try {
     await page.locator('#editor').waitFor({state:'visible',timeout:90000});
     const inspectMs=Date.now()-coldStart;
     await page.locator('#auto-download').uncheck();
-    await page.locator('#advanced summary').click();
+    if (!await page.locator('#advanced').evaluate(el=>el.open)) await page.locator('#advanced summary').click();
     await page.locator('#format').selectOption('webm');
     await page.locator('#rate-mode').selectOption('bitrate');
     await page.locator('#resolution').selectOption('0');
