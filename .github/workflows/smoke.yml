@@ -27,3 +27,18 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 &
           node tests/browser.mjs /tmp/source.webm
           node tests/compatibility.mjs /tmp/source.avi
+      - name: Measure video encoding (diagnostic only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ffmpeg -v error -f lavfi -i smptebars=size=640x360:rate=30 -t 4 -c:v libvpx-vp9 -b:v 0 -crf 20 /tmp/static.webm
+          ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=30 -t 4 -c:v libvpx-vp9 -b:v 0 -crf 20 /tmp/motion.webm
+          python3 -m http.server 8765 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node tests/benchmark.mjs /tmp/video-benchmark /tmp/static.webm /tmp/motion.webm
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: video-benchmark
+          path: /tmp/video-benchmark/report.json
+          if-no-files-found: ignore

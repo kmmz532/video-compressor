@@ -24,3 +24,7 @@ Reviewed 2026-12-16. Distinguish research findings from browser-specific hypothe
 No comparative speedup or quality improvement is established by these references alone. Current CI fixtures establish correctness, not general throughput. Measure before making performance claims.
 
 Implemented: validated hardware preference hint (default automatic), native initialization timing and size-estimate logging; FFmpeg accurate input seeking before decode. These are testable changes, not measured speedup claims. PWA shell and compatibility cache are budgeted independently; no heavy library is loaded on installation.
+
+## Reproducible diagnostic
+
+Run the checks workflow manually (workflow_dispatch) to generate the static-bars and moving-pattern fixtures and collect two runs per codec/acceleration combination. VP8 and VP9 are compared at the same 0.5 Mbps budget, native dimensions and FPS. The report records actual codec validation, initialization and encoding times, real-time factor, estimated vs actual bytes, and FFmpeg SSIM. Unsupported non-default acceleration preferences are recorded as errors. SSIM may be null if the local FFmpeg comparison fails. These are synthetic fixtures in headless Chromium, not evidence of hardware use, representative perceptual quality, or cross-device speedup. For local runs, use the same fixture commands and `node tests/benchmark.mjs OUTPUT_DIR SOURCE...` with Playwright installed and the site served on port 8765. No benchmark assets or tooling are precached.
