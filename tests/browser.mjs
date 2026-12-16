@@ -46,6 +46,8 @@ try {
     return manifest;
   });
   assert.equal(manifest.display,'standalone');
+  assert.equal(await page.evaluate(async()=> (await caches.keys()).some(k=>k.startsWith('video-compressor:') && k.includes(':compat-'))),false);
+  assert.equal(await page.evaluate(async()=>{const name=(await caches.keys()).find(k=>k.includes(':shell-'));const keys=await (await caches.open(name)).keys();return keys.filter(k=>new URL(k.url).pathname==='/' || new URL(k.url).pathname==='/index.html').length;}),1);
   await page.locator('#file').setInputFiles(process.argv[2]);
   await page.waitForFunction(() => !document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 60000 });
   assert.equal(await page.locator('#editor').isVisible(), true, await page.locator('#status').textContent());
@@ -60,7 +62,11 @@ try {
   assert.notEqual(await page.locator('#estimate').textContent(),highest);
   await page.locator('#preset').selectOption('normal');
   await page.locator('#advanced summary').click();
+  assert.equal(await page.locator('#acceleration').inputValue(),'no-preference');
+  await page.locator('#format').selectOption('avi');
+  assert.equal(await page.locator('#acceleration').isVisible(),false);
   await page.locator('#format').selectOption('webm');
+  assert.equal(await page.locator('#acceleration').isVisible(),true);
   await page.locator('#codec').selectOption('vp9');
   await page.locator('#start').fill('0.25');
   await page.locator('#end').fill('1.25');

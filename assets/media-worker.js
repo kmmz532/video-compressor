@@ -1,4 +1,4 @@
-import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput, accelerationPreference } from './settings.js';
 
 let libraryPromise;
 const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
@@ -92,13 +92,15 @@ self.onmessage = async ({ data }) => {
     if (s.start > 0) trim.start = info.offset + s.start;
     if (s.end < info.duration) trim.end = info.offset + s.end;
     const compress = s.mode === 'compress';
-    const v = codec ? { codec } : {};
+    const acceleration = accelerationPreference(s.acceleration);
+    const v = { ...(codec ? { codec } : {}), hardwareAcceleration: acceleration };
     const a = s.mute ? { discard: true } : {};
     if (compress) {
       Object.assign(v, dimensions(info.width, info.height, s.resolution), { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
       if (s.fps) v.frameRate = s.fps;
       if (!s.mute) Object.assign(a, { bitrate: s.audioBitrate * 1000, forceTranscode: true });
     }
+    const initStart = performance.now();
     conversion = await m.Conversion.init({
       input, output, tracks: 'primary', video: v, audio: a, trim,
       ...(s.strip ? { tags: {} } : {}),
@@ -120,7 +122,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ type: 'progress', value: 0, disk: !!writable });
     const encodeStart = performance.now();
     await conversion.execute();
-    const metrics = { reused, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', codec };
+    const metrics = { reused, initMs: encodeStart-initStart, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', requestedCodec: codec ?? 'auto', acceleration, engine:'native' };
     const mime = FORMATS[format].mime;
     if (tempFile) {
       const file = await tempFile.getFile();

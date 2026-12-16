@@ -22,3 +22,5 @@ Reviewed 2026-12-16. Distinguish research findings from browser-specific hypothe
 6. Corpus: static screen recordings, high-motion game footage, camera footage, animation, vertical clips, low-bitrate inputs and long files. Cross browser: Chromium/Firefox/Safari, desktop and mobile. Repeat cold and warm runs, report median and variation, elapsed time, encoded FPS, real-time factor, bytes, estimate error, peak memory and output validity. Avoid identifying user media; use licensed fixtures. Record encoder/library versions, settings, actual output codec and device.
 
 No comparative speedup or quality improvement is established by these references alone. Current CI fixtures establish correctness, not general throughput. Measure before making performance claims.
+
+Implemented: validated hardware preference hint (default automatic), native initialization timing and size-estimate logging; FFmpeg accurate input seeking before decode. These are testable changes, not measured speedup claims. PWA shell and compatibility cache are budgeted independently; no heavy library is loaded on installation.

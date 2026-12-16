@@ -10,6 +10,12 @@ const dir = mkdtempSync(join(tmpdir(),'compat-'));
 try {
   const page = await browser.newPage({acceptDownloads:true});
   await page.goto('http://127.0.0.1:8765/');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller) await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));});
+  await page.locator('#storage-app').click();
+  assert.equal(await page.locator('#cache-compat').isChecked(),false);
+  await page.locator('#cache-compat').check();
+  await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
+  await page.locator('#storage-close').click();
   await page.locator('#file').setInputFiles(process.argv[2]);
   await page.waitForFunction(()=>!document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
   assert.ok(await page.locator('#editor').isVisible(),await page.locator('#status').textContent());
@@ -29,6 +35,14 @@ try {
     assert.ok(p.streams.some(s=>s.codec_type==='video'));
     assert.ok(p.streams.some(s=>s.codec_type==='audio'));
   }
+  const cacheName = await page.evaluate(async()=> (await caches.keys()).find(k=>k.startsWith('video-compressor:') && k.includes(':compat-')));
+  assert.ok(cacheName);
+  assert.ok(await page.evaluate(async name=>(await (await caches.open(name)).keys()).some(req=>req.url.endsWith('.wasm')),cacheName));
+  await page.locator('#storage-app').click();
+  await page.locator('#cache-compat').uncheck();
+  await page.waitForFunction(()=>!document.querySelector('#cache-compat').disabled);
+  assert.equal(await page.evaluate(name=>caches.has(name),cacheName),false);
+  await page.locator('#storage-close').click();
 } finally {
   await browser.close();
   rmSync(dir,{recursive:true,force:true});

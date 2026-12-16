@@ -85,3 +85,11 @@ test('automatic compression reserves audio and muxing within original size', asy
   }
   assert.ok(Number.isNaN(automaticRates({width:640,height:360,duration:1000,fps:30},10000,0,0,.95,128).bitrate));
 });
+
+test('acceleration preference remains a validated hint', async () => {
+  const { accelerationPreference } = await import('../assets/settings.js');
+  assert.equal(accelerationPreference(),'no-preference');
+  assert.equal(accelerationPreference('prefer-hardware'),'prefer-hardware');
+  assert.equal(accelerationPreference('prefer-software'),'prefer-software');
+  assert.throws(()=>accelerationPreference('gpu'));
+});

@@ -86,7 +86,8 @@ export async function convertCompatibility(file, info, s, progress) {
   const rate = compress ? s.bitrate : Math.min(100, Math.max(.1, info.videoMbps));
   const audioRate = s.mute || !info.hasAudio ? 0 : compress ? s.audioBitrate : Math.max(64,Math.min(256,info.audioKbps));
   if (!Number.isFinite(rate) || rate < .1 || rate > 100 || estimatedOutputBytes(duration,rate,audioRate) > COMPAT_OUTPUT_LIMIT) throw new Error('互換処理の推定出力上限は128 MiBである。');
-  const args = ['-hide_banner','-i',inputPath,'-ss',String(s.start),'-t',String(duration),'-map','0:'+info.videoIndex];
+  // Accurate input seeking skips decoding the prefix before the preceding keyframe.
+  const args = ['-hide_banner','-ss',String(s.start),'-i',inputPath,'-t',String(duration),'-map','0:'+info.videoIndex];
   if (audioRate) args.push('-map','0:'+info.audioIndex,'-c:a',audioCodec,'-b:a',Math.round(audioRate)+'k');
   else args.push('-an');
   const d = compress ? dimensions(info.width,info.height,s.resolution) : {};

@@ -31,7 +31,8 @@
 <script type="module" src="./assets/help.js"></script>
 </head>
 <body>
-<header><div class="brand"><img src="./assets/icon.svg" alt="" width="36" height="36"><span>Video Compressor</span></div><div class="header-actions"><button id="install-app" type="button" class="quiet" hidden>インストール</button><button id="update-app" type="button" class="quiet" hidden>更新</button></div></header>
+<header><div class="brand"><img src="./assets/icon.svg" alt="" width="36" height="36"><span>Video Compressor</span></div><div class="header-actions"><button id="storage-app" type="button" class="quiet storage-button" aria-label="ストレージ設定" title="ストレージ設定" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6" stroke-linecap="round"/></svg></button><button id="install-app" type="button" class="quiet" hidden>インストール</button><button id="update-app" type="button" class="quiet" hidden>更新</button></div></header>
+<dialog id="storage-dialog" aria-labelledby="storage-heading"><div class="section-head"><h2 id="storage-heading">ストレージ</h2><button id="storage-close" class="quiet" type="button" aria-label="閉じる">閉じる</button></div><div class="field-head"><label class="check"><input id="cache-compat" type="checkbox"> 互換ライブラリをオフライン用に保存</label><button type="button" class="help-chip" data-help="help-cache" aria-label="互換ライブラリの保存について">?</button><div id="help-cache" class="help-tooltip" popover="manual">通常の動画処理は保存される。互換形式用の大きなWASMは既定で保存しない。オンにすると次回使用時に保存し、オフにすると互換キャッシュを削除する。動画自体はキャッシュしない。</div></div><p id="storage-status" class="muted" role="status"></p></dialog>
 <main>
 
 <section class="panel drop" id="drop">
@@ -69,6 +70,7 @@
 <details id="advanced" class="advanced"><summary>高度な設定</summary><div class="fields advanced-body">
 <div><div class="field-head"><label for="mode">処理モード</label><button type="button" class="help-chip" data-help="help-mode" aria-label="処理モードの説明">?</button><div id="help-mode" class="help-tooltip" popover="manual">圧縮では再エンコードする。切り取りでは対応するコーデックや境界に応じて再エンコードを省略する。無劣化は保証されない。</div></div><select id="mode"><option value="compress">圧縮・変換</option><option value="trim">再圧縮を最小化</option></select></div>
 <label>映像コーデック<select id="codec"><option value="auto">自動</option></select></label>
+<div id="acceleration-setting"><div class="field-head"><label for="acceleration">ハードウェアアクセラレーション</label><button type="button" class="help-chip" data-help="help-acceleration" aria-label="ハードウェアアクセラレーションの説明">?</button><div id="help-acceleration" class="help-tooltip" popover="manual">GPU等の処理を優先するか指定する。実際の選択はブラウザと端末に依存する。自動を推奨する。</div></div><select id="acceleration"><option value="no-preference">自動（推奨）</option><option value="prefer-hardware">ハードウェア優先</option><option value="prefer-software">ソフトウェア優先</option></select></div>
 <div id="compression" class="fields">
 <div class="fields two"><label>最大解像度<select id="resolution"><option value="0">元のサイズ</option><option value="3840">2160p相当</option><option value="2560">1440p相当</option><option value="1920">1080p相当</option><option value="1280" selected>720p相当</option><option value="854">480p相当</option><option value="640">360p相当</option></select></label>
 <label>フレームレート<select id="fps"><option value="0">元のまま</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label></div>

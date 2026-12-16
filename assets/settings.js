@@ -36,6 +36,11 @@ export function defaultFormat(name, mime = '') {
   return Object.keys(FORMATS).find(key => FORMATS[key].mime === type) || 'mp4';
 }
 
+export function accelerationPreference(value = 'no-preference') {
+  if (!['no-preference','prefer-hardware','prefer-software'].includes(value)) throw new Error('アクセラレーション設定が正しくない。');
+  return value;
+}
+
 export const AUDIO_RATES = [16,24,32,48,64,96,128,192,256];
 
 // Budget the entire container, not just the video track.

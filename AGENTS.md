@@ -9,3 +9,5 @@
 - Read docs/README.md before changes; prefer established libraries and standard APIs, verify compatibility and licenses, and remove redundant code/docs.
 - Put supplementary explanations in accessible help chips; keep essential state, labels and warnings visible.
 - Version the PWA shell whenever public assets change; test offline startup, updates and actual output.
+
+- Keep the uncompressed PWA precache below 128 KiB; large compatibility runtimes must load lazily and persist only by opt-in. Keep app-scoped caches separate.
