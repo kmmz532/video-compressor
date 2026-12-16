@@ -40,3 +40,5 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}header{disp
 }
 
 .advanced{border:1px solid var(--line);border-radius:12px;min-width:0}.advanced>summary{cursor:pointer;padding:12px;font-size:.9rem;font-weight:600;user-select:none}.advanced-body{padding:0 12px 12px}.estimate-heading{display:flex;align-items:center;gap:7px;font-size:.88rem;font-weight:600}.estimate-heading+.estimate{margin-top:-6px;font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums}#format-note{margin:0;font-size:.8rem}#status:empty{display:none}main{padding-top:24px}.drop{margin-bottom:16px}
+
+.auto-download{min-height:32px;cursor:pointer}.auto-download input{flex:none}.settings>.result{border-top:1px solid var(--line);padding-top:16px;margin-top:20px;grid-template-columns:minmax(0,1fr);scroll-margin:16px}.settings>.result h2{margin:0 0 6px}.settings>.result #download{width:100%}.settings>.result video{max-height:260px;margin-top:0}.settings>.result #result-info,.settings>.result #target-result{overflow-wrap:anywhere;font-size:.88rem}.settings>.result #result-heading:focus{outline:none}

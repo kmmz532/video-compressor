@@ -14,6 +14,7 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
   assert.ok(await page.locator('#editor').isVisible(),await page.locator('#status').textContent());
   assert.equal(await page.locator('#format').inputValue(),'avi');
+  await page.locator('#auto-download').uncheck();
   for (const [format,expected] of [['avi','avi'],['mp4','mp4'],['flv','flv'],['wmv','asf']]) {
     await page.locator('#format').selectOption(format);
     await page.locator('#run').click();

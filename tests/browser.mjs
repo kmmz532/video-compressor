@@ -45,6 +45,8 @@ try {
   assert.equal(await page.locator('#editor').isVisible(), true, await page.locator('#status').textContent());
   assert.equal(await page.locator('#format').inputValue(),'webm');
   assert.equal(await page.locator('#advanced').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('#auto-download').isChecked(),true);
+  assert.ok((await page.locator('#run').textContent()).includes('ダウンロード'));
   await page.locator('#preset').selectOption('highest');
   const highest = await page.locator('#estimate').textContent();
   assert.ok(highest.includes('削減'),highest);
@@ -81,11 +83,11 @@ try {
   await tip.waitFor({state:'visible'});
   await page.keyboard.press('Escape');
   await tip.waitFor({state:'hidden'});
+  const pending = page.waitForEvent('download',{timeout:90000});
   await page.locator('#run').click();
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
   assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
-  const pending = page.waitForEvent('download');
-  await page.locator('#download').click();
+  assert.ok(await page.locator('#settings #result').isVisible());
   const download = await pending;
   const path = join(dir, 'output.webm');
   await download.saveAs(path);
@@ -94,12 +96,19 @@ try {
   assert.ok(probe.streams.some(t => t.codec_type === 'video' && t.codec_name === 'vp9' && t.width === 320 && t.height === 240));
   assert.ok(probe.streams.some(t => t.codec_type === 'audio' && t.codec_name === 'opus'));
   assert.equal(await page.evaluate(()=>window.workerStarts),1,'inspection and first conversion reuse the worker');
+  await page.locator('#auto-download').uncheck();
+  assert.ok(!(await page.locator('#run').textContent()).includes('ダウンロード'));
+  let manualDownloads = 0;
+  const countDownloads = () => manualDownloads++;
+  page.on('download', countDownloads);
   await page.locator('#mode').selectOption('trim');
   await page.locator('#reset-trim').click();
   await page.locator('#mute').check();
   await page.locator('#run').click();
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
   assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
+  assert.equal(manualDownloads,0,'disabled auto-download must not initiate a download');
+  page.off('download',countDownloads);
   const next = page.waitForEvent('download');
   await page.locator('#download').click();
   const muted = join(dir, 'muted.webm');
@@ -139,10 +148,12 @@ try {
   await page.locator('#codec').selectOption('vp9');
   await page.locator('#rate-mode').selectOption('size');
   await page.locator('#target-size').fill('0.2');
+  const offlineDownload = page.waitForEvent('download',{timeout:90000});
   await page.locator('#run').click();
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, {timeout:90000});
   assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());
   assert.ok(await page.locator('#target-result').isVisible());
+  await offlineDownload;
   console.log('Browser conversion, trimming, download, audio removal, PWA icons and offline target-size conversion passed.');
 } finally {
   await browser.close();

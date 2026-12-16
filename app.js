@@ -90,7 +90,7 @@ function update() {
   $('audio-bitrate').disabled = busy || s.mode !== 'compress' || s.mute || !info.hasAudio;
   $('set-start').disabled = $('set-end').disabled = busy || $('preview').readyState < 1;
   $('run').disabled = busy || !valid || (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100));
-  $('run').textContent = s.mode === 'compress' ? '動画を圧縮' : '動画を切り取り・変換';
+  $('run').textContent = (s.mode === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
   $('clip-info').textContent = valid ? '切り取り後: ' + (s.end - s.start).toFixed(2) + ' 秒' : '開始・終了時刻を確認してほしい。';
   if (valid) {
     $('selection').style.left = (100 * s.start / info.duration) + '%';
@@ -268,11 +268,12 @@ for (const id of ['resolution','bitrate','fps','audio-bitrate','rate-mode','targ
   $('preset').value = 'custom'; update();
 });
 $('format').addEventListener('change', () => { updateCodecs(); $('format-note').hidden = true; update(); });
-for (const id of ['mode','mute','strip']) $(id).addEventListener('change', update);
+for (const id of ['mode','mute','strip','auto-download']) $(id).addEventListener('change', update);
 
 $('settings').addEventListener('submit', event => {
   event.preventDefault();
-  if (busy || !file || !info) return;
+  if (busy || !file || !info || $('run').disabled) return;
+  const autoDownload = $('auto-download').checked;
   const s = settings();
   if (!validRange(s.start,s.end,info.duration)) return;
   releaseResult();
@@ -311,10 +312,16 @@ $('settings').addEventListener('submit', event => {
       }
       $('result').hidden = false;
       console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, outputBytes: blob.size });
-      status('処理が完了した。');
+      status('');
     }
     tempName = null;
     setBusy(false);
+    if (message.type === 'done') {
+      // Keep the result discoverable even if the browser blocks an automatic download.
+      $('result-heading').focus({preventScroll:true});
+      $('result').scrollIntoView({block:'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      if (autoDownload) $('download').click();
+    }
     startThumbnails();
   });
 });
