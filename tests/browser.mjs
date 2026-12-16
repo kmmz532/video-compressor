@@ -61,7 +61,13 @@ try {
   assert.equal(await page.locator('#auto-download').isChecked(),true);
   assert.ok((await page.locator('#run').textContent()).includes('ダウンロード'));
   // Direct handles synchronize numeric fields and cannot cross.
+  for (const selector of ['#timeline','#thumbnails','.timeline-shade','#selection','#trim-start','#trim-end']) {
+    assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).borderRadius),'0px',selector);
+  }
   const timeline = await page.locator('#timeline').boundingBox();
+  const selection = await page.locator('#selection').boundingBox();
+  assert.ok(Math.abs(selection.x-timeline.x)<1 && Math.abs(selection.width-timeline.width)<1 && Math.abs(selection.height-timeline.height)<1,'full range fills the timeline');
+  assert.ok(await page.locator('#selection').evaluate(el=>getComputedStyle(el).boxShadow.includes('inset')),'selection outline is drawn inside the range');
   const left = await page.locator('#trim-start').boundingBox();
   const right = await page.locator('#trim-end').boundingBox();
   await page.mouse.move(left.x+left.width/2,left.y+left.height/2);

@@ -211,7 +211,7 @@ function updatePlayhead() {
   if (!info) return;
   const time = Math.min(info.duration, $('preview').currentTime || 0);
   $('seek').value = time;
-  $('playhead').style.left = (100 * time / info.duration) + '%';
+  $('playhead').style.left = `clamp(0px, ${100 * time / info.duration}%, calc(100% - 2px))`;
   $('timeline-time').textContent = clock(time);
 }
 function clearSource() {
