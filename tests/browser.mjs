@@ -11,6 +11,25 @@ try {
   const page = await browser.newPage({ acceptDownloads: true });
   page.on('pageerror', error => console.error(error));
   await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+  });
+  const manifest = await page.evaluate(async () => {
+    const manifest = await (await fetch('./manifest.webmanifest')).json();
+    for (const icon of manifest.icons) {
+      const image = new Image();
+      image.src = icon.src;
+      await image.decode();
+      if (image.naturalWidth + 'x' + image.naturalHeight !== icon.sizes) throw new Error('Invalid icon: '+icon.src);
+    }
+    const ogp = new Image();
+    ogp.src = './assets/ogp.png';
+    await ogp.decode();
+    if (ogp.naturalWidth !== 1200 || ogp.naturalHeight !== 630) throw new Error('Invalid OGP');
+    return manifest;
+  });
+  assert.equal(manifest.display,'standalone');
   await page.locator('#file').setInputFiles(process.argv[2]);
   await page.waitForFunction(() => !document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 60000 });
   assert.equal(await page.locator('#editor').isVisible(), true, await page.locator('#status').textContent());
@@ -52,7 +71,19 @@ try {
   const tracks = JSON.parse(execFileSync('ffprobe', ['-v','error','-show_streams','-of','json',muted], {encoding:'utf8'})).streams;
   assert.ok(tracks.some(t => t.codec_type === 'video'));
   assert.ok(!tracks.some(t => t.codec_type === 'audio'));
-  console.log('Browser conversion, trimming, download and audio removal passed.');
+  await page.context().setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#file').setInputFiles(process.argv[2]);
+  await page.waitForFunction(() => !document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 60000 });
+  assert.equal(await page.locator('#editor').isVisible(),true,await page.locator('#status').textContent());
+  await page.locator('#format').selectOption('webm');
+  await page.locator('#rate-mode').selectOption('size');
+  await page.locator('#target-size').fill('0.2');
+  await page.locator('#run').click();
+  await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, {timeout:90000});
+  assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());
+  assert.ok(await page.locator('#target-result').isVisible());
+  console.log('Browser conversion, trimming, download, audio removal, PWA icons and offline target-size conversion passed.');
 } finally {
   await browser.close();
   rmSync(dir, { recursive: true, force: true });
