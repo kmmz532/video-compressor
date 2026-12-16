@@ -50,35 +50,64 @@ function configureStorage(reg) {
   ]);
   const total = [...sizes.values()].reduce((sum,size)=>sum+size,0);
   const mib = bytes => bytes ? (bytes / 1024 ** 2).toFixed(2) + ' MiB' : '0 B';
-  async function refresh() {
-    checkbox.checked = await caches.has(cacheName);
-    // Inspect keys only. Never read the large WASM body merely to show its size.
-    const urls = checkbox.checked ? new Set((await (await caches.open(cacheName)).keys()).map(req=>req.url)) : new Set();
+  let pending, snapshot, changing = false;
+  async function readStorage() {
+    const enabled = await caches.has(cacheName);
+    const urls = enabled ? new Set((await (await caches.open(cacheName)).keys()).map(req=>req.url)) : new Set();
     const stored = [...sizes].reduce((sum,[url,size])=>sum+(urls.has(url)?size:0),0);
-    usage.textContent = '保存済み（概算）: ' + mib(stored) + ' / ' + mib(total);
-    status.textContent = '';
+    return {enabled,stored};
+  }
+  function showSnapshot(value) {
+    snapshot = value;
+    checkbox.checked = value.enabled;
+    usage.textContent = '保存済み（概算）: ' + mib(value.stored) + ' / ' + mib(total);
+  }
+  function refresh() {
+    if (pending) return pending;
+    checkbox.disabled = true;
+    // Cache metadata may be delayed by the browser. Bound the wait; never read WASM bodies.
+    let timer;
+    pending = Promise.race([
+      readStorage(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Cache lookup timed out')),2000);}),
+    ]).then(value=>{
+      showSnapshot(value);
+      status.textContent = '';
+    }).catch(()=>{
+      if (!snapshot) usage.textContent = '保存済み容量: 不明 / ' + mib(total);
+      status.textContent = '保存状況を確認できない。開き直して再確認できる。';
+      snapshot = null;
+    }).finally(()=>{
+      clearTimeout(timer);
+      pending = null;
+      checkbox.disabled = changing || !snapshot;
+    });
+    return pending;
   }
   button.hidden = false;
-  button.addEventListener('click', async () => {
-    if (button.disabled || dialog.open) return;
-    button.disabled = true;
-    try { await refresh(); }
-    catch { usage.textContent = '保存容量を確認できない。'; status.textContent = 'ストレージを確認できない。'; }
-    finally { button.disabled = false; }
-    if (!dialog.open) dialog.showModal();
+  void refresh();
+  button.addEventListener('click', () => {
+    if (dialog.open) return;
+    dialog.showModal();
+    if (!changing) void refresh();
   });
   document.getElementById('storage-close').addEventListener('click', () => dialog.close());
   checkbox.addEventListener('change', async () => {
+    changing = true;
     checkbox.disabled = true;
     try {
       const enabled = checkbox.checked;
       if (enabled) await caches.open(cacheName);
       else await caches.delete(cacheName);
-      await refresh();
+      // Enabling an empty cache or deleting it has a known immediate result.
+      showSnapshot({enabled,stored:enabled ? snapshot?.stored ?? 0 : 0});
       status.textContent = enabled ? '次回使用時に保存する。' : '互換キャッシュを削除した。';
     } catch {
-      checkbox.checked = await caches.has(cacheName).catch(()=>false);
+      if (snapshot) checkbox.checked = snapshot.enabled;
       status.textContent = 'ストレージ設定を変更できない。';
-    } finally { checkbox.disabled = false; }
+    } finally {
+      changing = false;
+      checkbox.disabled = !snapshot;
+    }
   });
 }
