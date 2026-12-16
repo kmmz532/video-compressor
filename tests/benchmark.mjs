@@ -54,6 +54,7 @@ try {
         // Force a different output before each repeated identical-settings run.
         // The application otherwise correctly reuses the last result.
         await page.evaluate(()=>{window.lastBenchmarkMetric=null;});
+        await page.locator('#acceleration').selectOption('no-preference');
         await page.locator('#format').selectOption('mkv');
         await page.locator('#codec').selectOption('vp8');
         await page.locator('#run').click();
