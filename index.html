@@ -8,15 +8,31 @@
 <meta property="og:title" content="Video Compressor">
 <meta property="og:description" content="動画をアップロードせずに圧縮・切り取り。">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Video Compressor">
+<meta property="og:url" content="https://kmmz.jp/video-compressor/">
+<meta property="og:image" content="https://kmmz.jp/video-compressor/assets/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Video Compressor">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Video Compressor — 動画圧縮・切り取り">
+<meta name="twitter:description" content="動画をアップロードせずに圧縮・切り取り。">
+<meta name="twitter:image" content="https://kmmz.jp/video-compressor/assets/ogp.png">
+<link rel="canonical" href="https://kmmz.jp/video-compressor/">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./assets/icon-192.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Video Compressor","url":"https://kmmz.jp/video-compressor/","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"ブラウザ内で動画を圧縮・切り取りする無料ツール"}</script>
 <title>Video Compressor — 動画圧縮・切り取り</title>
 <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./assets/style.css">
 <script type="module" src="./app.js"></script>
+<script type="module" src="./assets/pwa.js"></script>
 </head>
 <body>
-<header><div class="brand"><img src="./assets/icon.svg" alt="" width="36" height="36"><span>Video Compressor</span></div><a href="https://github.com/kmmz532/video-compressor" target="_blank" rel="noopener noreferrer">GitHub ↗</a></header>
+<header><div class="brand"><img src="./assets/icon.svg" alt="" width="36" height="36"><span>Video Compressor</span></div><div class="header-actions"><button id="install-app" type="button" class="quiet" hidden>インストール</button><button id="update-app" type="button" class="quiet" hidden>更新</button><a href="https://github.com/kmmz532/video-compressor" target="_blank" rel="noopener noreferrer">GitHub</a></div></header>
 <main>
-<section class="intro"><h1>動画を、もっと軽く。</h1><p>圧縮・切り取り・形式変換。動画は端末内で処理され、サーバーには送信されない。</p></section>
+<section class="intro"><h1>動画圧縮・切り取り</h1><p>動画をアップロードせず、ブラウザ内で編集できる。</p></section>
 <section class="panel drop" id="drop">
 <label for="file" class="pick"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>動画を選択</strong><span>またはここにドロップ</span></label>
 <input id="file" type="file" accept="video/*,.mkv,.mov,.m4v,.ts,.webm" aria-label="動画ファイルを選択">
@@ -28,8 +44,13 @@
 <video id="preview" controls playsinline preload="metadata"></video>
 <p id="preview-note" class="muted" hidden>このブラウザでは元動画をプレビューできない。時間を数値で指定できる。</p>
 <p id="source-info" class="muted file-info"></p>
-<h3>切り取り範囲</h3>
-<div class="track" aria-hidden="true"><span id="selection"></span></div>
+<div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" popovertarget="help-trim" aria-label="補足説明">?</button><div id="help-trim" class="help-popover" popover>開始・終了時刻を秒単位で指定する。スライダーで調整することもできる。</div></div>
+<div id="timeline" class="timeline">
+<canvas id="thumbnails" width="768" height="84" aria-hidden="true"></canvas>
+<div class="timeline-shade" aria-hidden="true"><span id="selection"></span><i id="playhead"></i></div>
+<input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="プレビュー再生位置">
+</div>
+<div class="timeline-labels"><span>0:00</span><span id="timeline-time">0:00</span><span id="timeline-end"></span></div>
 <div class="range-row"><label for="start-slider">開始位置</label><input id="start-slider" type="range" min="0" step="any" value="0"></div>
 <div class="range-row"><label for="end-slider">終了位置</label><input id="end-slider" type="range" min="0" step="any"></div>
 <div class="fields two"><label>開始（秒）<input id="start" type="number" min="0" step="any" required></label><label>終了（秒）<input id="end" type="number" min="0" step="any" required></label></div>
@@ -39,13 +60,15 @@
 <form id="settings" class="panel settings">
 <h2>出力設定</h2>
 <fieldset id="controls">
-<label>処理モード<select id="mode"><option value="compress">圧縮・変換</option><option value="trim">切り取り・形式変換（再圧縮を最小化）</option></select></label>
+<div><div class="field-head"><label for="mode">処理モード</label><button type="button" class="help-chip" popovertarget="help-mode" aria-label="補足説明">?</button><div id="help-mode" class="help-popover" popover>圧縮では再エンコードする。切り取りでは対応するコーデックや境界に応じて再エンコードを省略する。無劣化は保証されない。</div></div><select id="mode"><option value="compress">圧縮・変換</option><option value="trim">切り取り・形式変換（再圧縮を最小化）</option></select></div>
 <label>形式<select id="format"><option value="mp4">MP4 / H.264 + AAC</option><option value="webm">WebM / VP9 + Opus</option></select></label>
 <div id="compression" class="fields">
 <label>画質プリセット<select id="preset"><option value="small">小容量</option><option value="balanced" selected>バランス</option><option value="high">高画質</option><option value="custom">カスタム</option></select></label>
 <div class="fields two"><label>最大解像度<select id="resolution"><option value="0">元のサイズ</option><option value="1920">1920 × 1080相当</option><option value="1280" selected>1280 × 720相当</option><option value="854">854 × 480相当</option><option value="640">640 × 360相当</option></select></label>
 <label>フレームレート<select id="fps"><option value="0">元のまま</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label></div>
-<label>映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.1" max="100" step="any" value="2.5" required></label>
+<div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" popovertarget="help-size" aria-label="補足説明">?</button><div id="help-size" class="help-popover" popover>目標容量から音声・コンテナの容量を考慮して映像ビットレートを算出する。実際の出力容量は異なる場合がある。</div></div><select id="rate-mode"><option value="bitrate">ビットレート</option><option value="size">目標ファイル容量</option></select></div>
+<label id="bitrate-setting">映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.1" max="100" step="any" value="2.5" required></label>
+<label id="target-setting" hidden>目標ファイル容量（MiB）<input id="target-size" type="number" min="0.01" max="1048576" step="any" value="10" disabled required></label>
 <label id="audio-setting">音声ビットレート（kbps）<select id="audio-bitrate"><option>64</option><option>96</option><option selected>128</option><option>192</option><option>256</option></select></label>
 </div>
 <label class="check"><input id="mute" type="checkbox"> 音声を削除</label>
@@ -56,8 +79,8 @@
 <div id="progress-box" hidden><progress id="progress" max="1"></progress><p id="progress-text" role="status"></p><button id="cancel" type="button" class="quiet">キャンセル</button></div>
 </form>
 </section>
-<section id="result" class="panel result" hidden><div><h2>処理結果</h2><p id="result-info"></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video></section>
-<section class="about"><h2>ブラウザ内で動画を編集</h2><p>対応する動画・音声コーデックは端末とブラウザに依存する。切り取りモードでは可能な場合に再エンコードを省略する。字幕・追加の音声トラックなどは出力対象外である。</p><p>初回は動画処理ライブラリを読み込む。大きな動画は空き容量やメモリに注意すること。</p></section>
+<section id="result" class="panel result" hidden><div><h2>処理結果</h2><p id="result-info"></p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video></section>
+<section class="about"><div class="field-head"><h2>動画圧縮について</h2><button type="button" class="help-chip" popovertarget="help-app" aria-label="補足説明">?</button><div id="help-app" class="help-popover" popover>対応コーデックは端末とブラウザに依存する。主映像・主音声のみ出力し、字幕や追加トラックは対象外。大きな動画は端末の空き容量・メモリに注意する。初回の処理にはライブラリの取得が必要。iOSでは共有メニューからホーム画面に追加できる。</div></div><p>MP4・WebMへの変換、解像度・ビットレートの調整、音声削除に対応。</p></section>
 </main>
 <footer>Video Compressor</footer>
 <noscript>動画の処理にはJavaScriptが必要である。</noscript>

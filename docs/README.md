@@ -9,3 +9,16 @@ Compression explicitly re-encodes selected tracks. Trim mode asks Mediabunny to 
 Run npm test for pure settings and node syntax checks. Browser acceptance: use small H.264/AAC and VP9/Opus samples, verify output playback, track presence, duration, dimensions, cancellation, repeated jobs, unsupported codecs, and OPFS vs buffer paths. Compare elapsed time, output size, and memory on the same device with identical input/settings before making performance claims. CI also generates a VP9/Opus fixture, compresses and trims it through Chromium, and inspects the downloaded media with ffprobe. Real-device cross-browser and performance verification still required.
 
 Previous product code is retained in archive-repodesk.
+
+## UI and distribution
+
+Explanatory content uses accessible native popovers, not permanent verbose labels. Required labels, errors and output constraints remain visible. The timeline generates eight low-resolution thumbnails sequentially, cancels decoding during conversion, and retains numeric trim controls if preview fails. Target size reserves 4% for muxing overhead, subtracts audio budget, and reports actual size against the requested target; it is not a hard cap.
+
+The scoped service worker caches the app shell atomically; the pinned media dependency is cached only on successful demand. Offline conversion requires that dependency to have been loaded with the active service worker. Local video and output bytes are never put in CacheStorage. Updates are user-triggered and must not silently discard edits. Keep the shell version in sync with public asset changes. Canonical, OGP, sitemap and robots use the intended custom-domain project path; verify after enabling Pages. robots.txt at a project subpath is informational, not an origin-level crawler directive.
+
+## Acceptance criteria
+
+- PWA manifest/icons resolve, shell starts offline after installation, warmed media conversion works offline.
+- Help is reachable via mouse, touch, keyboard and Escape; required warnings remain visible.
+- Target size recalculates when trim or audio changes; infeasible budgets disable processing.
+- Real output validation remains in CI. Measure cold/warm startup, encode time and memory separately before claiming a speedup.

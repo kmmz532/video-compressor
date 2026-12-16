@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dimensions, validRange, estimateBytes, formatBytes, outputName } from '../assets/settings.js';
+import { dimensions, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock } from '../assets/settings.js';
 
 test('landscape and portrait dimensions without upscaling', () => {
   assert.deepEqual(dimensions(1920,1080,1280), {width:1280,height:720,fit:'contain'});
@@ -18,4 +18,12 @@ test('estimate and filename', () => {
   assert.equal(formatBytes(1024),'1.0 KiB');
   assert.equal(outputName('my.video.mov','mp4','compress'),'my.video-compressed.mp4');
   assert.equal(outputName('clip','webm','trim'),'clip-edited.webm');
+});
+
+test('size budgets account for audio and container overhead', () => {
+  assert.equal(targetBitrate(10,10,128),7.925063);
+  assert.ok(targetBitrate(10,10,0) > targetBitrate(10,10,128));
+  assert.ok(Number.isNaN(targetBitrate(.01,100,128)));
+  assert.ok(Number.isNaN(targetBitrate(10,0,128)));
+  assert.equal(clock(3661),'1:01:01');
 });

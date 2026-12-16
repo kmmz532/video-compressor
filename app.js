@@ -1,9 +1,11 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName } from './assets/settings.js';
+import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock } from './assets/settings.js';
+import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
-let generation = 0, busy = false;
-const trimIds = ['start','end','start-slider','end-slider','set-start','set-end','reset-trim','clear'];
+let generation = 0, busy = false, thumbnailTask;
+let thumbnailsReady = false;
+const trimIds = ['start','end','start-slider','end-slider','set-start','set-end','reset-trim','clear','seek'];
 const removeTemp = async name => {
   if (!name || !navigator.storage?.getDirectory) return;
   try { await (await navigator.storage.getDirectory()).removeEntry(name); } catch {}
@@ -41,11 +43,15 @@ function setBusy(value) {
 }
 
 function settings() {
+  const start = $('start').valueAsNumber, end = $('end').valueAsNumber;
+  const audioBitrate = +$('audio-bitrate').value;
+  const target = $('rate-mode').value === 'size' ? $('target-size').valueAsNumber : null;
+  const bitrate = target === null ? $('bitrate').valueAsNumber : targetBitrate(target, end-start, $('mute').checked || !info?.hasAudio ? 0 : audioBitrate);
   return {
-    start: $('start').valueAsNumber, end: $('end').valueAsNumber,
+    start, end,
     mode: $('mode').value, format: $('format').value,
     resolution: +$('resolution').value, fps: +$('fps').value,
-    bitrate: $('bitrate').valueAsNumber, audioBitrate: +$('audio-bitrate').value,
+    bitrate, audioBitrate, target,
     mute: $('mute').checked, strip: $('strip').checked,
   };
 }
@@ -56,6 +62,12 @@ function update() {
   const valid = validRange(s.start, s.end, info.duration);
   $('compression').hidden = s.mode !== 'compress';
   for (const el of $('compression').querySelectorAll('input,select')) el.disabled = s.mode !== 'compress' || busy;
+  const targetMode = $('rate-mode').value === 'size';
+  $('bitrate-setting').hidden = targetMode;
+  $('target-setting').hidden = !targetMode;
+  $('bitrate').disabled = busy || s.mode !== 'compress' || targetMode;
+  $('target-size').disabled = busy || s.mode !== 'compress' || !targetMode;
+  $('seek').disabled = busy || $('preview').readyState < 1;
   $('mute').disabled = !info.hasAudio || busy;
   $('audio-setting').hidden = s.mute || !info.hasAudio;
   $('audio-bitrate').disabled = busy || s.mode !== 'compress' || s.mute || !info.hasAudio;
@@ -67,9 +79,10 @@ function update() {
     $('selection').style.left = (100 * s.start / info.duration) + '%';
     $('selection').style.width = (100 * (s.end - s.start) / info.duration) + '%';
   } else $('selection').style.width = '0';
-  $('estimate').textContent = !valid ? '範囲を指定すると容量の目安を表示する。' : s.mode === 'compress' && Number.isFinite(s.bitrate) && s.bitrate > 0
-    ? '推定容量: ' + formatBytes(estimateBytes(s.end - s.start, s.bitrate, s.mute || !info.hasAudio ? 0 : s.audioBitrate)) + '（目安）'
-    : '可能な場合は再エンコードを省略する。';
+  $('estimate').textContent = !valid ? '範囲を指定すると容量の目安を表示する。'
+    : s.mode !== 'compress' ? '再エンコード最小化'
+    : !Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100 ? '指定容量・時間に対する映像ビットレートが対応範囲外（0.1〜100 Mbps）'
+    : '推定容量: ' + formatBytes(estimateBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate)) + '（目安）' + (targetMode ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '');
 }
 
 function setRange(start, end) {
@@ -78,7 +91,30 @@ function setRange(start, end) {
   update();
 }
 
+function stopThumbnails() {
+  thumbnailTask?.abort();
+  thumbnailTask = null;
+}
+function startThumbnails() {
+  if (!file || !info || busy || thumbnailsReady || thumbnailTask) return;
+  const task = new AbortController();
+  thumbnailTask = task;
+  renderThumbnails(file, $('thumbnails'), info.duration, task.signal)
+    .then(() => { if (!task.signal.aborted) thumbnailsReady = true; })
+    .catch(() => {})
+    .finally(() => { if (thumbnailTask === task) thumbnailTask = null; });
+}
+function updatePlayhead() {
+  if (!info) return;
+  const time = Math.min(info.duration, $('preview').currentTime || 0);
+  $('seek').value = time;
+  $('playhead').style.left = (100 * time / info.duration) + '%';
+  $('timeline-time').textContent = clock(time);
+}
 function clearSource() {
+  stopThumbnails();
+  thumbnailsReady = false;
+  $('thumbnails').getContext('2d').clearRect(0,0,$('thumbnails').width,$('thumbnails').height);
   stopWorker();
   releaseResult();
   $('preview').removeAttribute('src');
@@ -121,7 +157,11 @@ function openFile(selected) {
     $('preview').src = sourceUrl;
     $('editor').hidden = false;
     $('drop').hidden = true;
+    $('seek').max = info.duration;
+    $('timeline-end').textContent = clock(info.duration);
     setRange(0, info.duration);
+    updatePlayhead();
+    startThumbnails();
     status('');
   });
 }
@@ -133,6 +173,15 @@ $('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classLis
 $('clear').onclick = () => { clearSource(); status(''); $('file').focus(); };
 $('preview').addEventListener('error', () => { $('preview-note').hidden = !sourceUrl; update(); });
 $('preview').addEventListener('loadedmetadata', update);
+$('preview').addEventListener('timeupdate', updatePlayhead);
+$('seek').addEventListener('input', () => {
+  if (!busy && $('preview').readyState >= 1) {
+    $('preview').currentTime = +$('seek').value;
+    updatePlayhead();
+  }
+});
+$('rate-mode').addEventListener('change', update);
+$('target-size').addEventListener('input', update);
 $('reset-trim').onclick = () => setRange(0, info.duration);
 $('set-start').onclick = () => setRange(Math.min($('preview').currentTime, Math.max(0, +$('end').value - .001)), +$('end').value);
 $('set-end').onclick = () => setRange(+$('start').value, Math.min(info.duration, Math.max(+$('start').value + .001, $('preview').currentTime)));
@@ -159,6 +208,7 @@ $('settings').addEventListener('submit', event => {
   const s = settings();
   if (!validRange(s.start,s.end,info.duration)) return;
   releaseResult();
+  stopThumbnails();
   $('preview').pause();
   setBusy(true);
   status('');
@@ -186,11 +236,17 @@ $('settings').addEventListener('submit', event => {
       $('output-preview').src = resultUrl;
       const reduction = (1 - blob.size / file.size) * 100;
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
+      $('target-result').hidden = s.mode !== 'compress' || s.target === null;
+      if (!$('target-result').hidden) {
+        const targetBytes = s.target * 1024 ** 2;
+        $('target-result').textContent = '目標: ' + formatBytes(targetBytes) + (blob.size <= targetBytes ? ' · 目標以内' : ' · ' + formatBytes(blob.size-targetBytes) + ' 超過');
+      }
       $('result').hidden = false;
       status('処理が完了した。');
     }
     tempName = null;
     setBusy(false);
+    startThumbnails();
   });
 });
 
@@ -200,9 +256,11 @@ $('cancel').onclick = () => {
   tempName = null;
   setBusy(false);
   status('処理をキャンセルした。');
+  startThumbnails();
 };
 window.addEventListener('pagehide', e => {
   if (e.persisted) return;
+  stopThumbnails();
   stopWorker();
   void removeTemp(tempName);
   void removeTemp(resultTemp);

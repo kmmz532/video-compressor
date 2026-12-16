@@ -17,7 +17,16 @@ try {
   await page.locator('#format').selectOption('webm');
   await page.locator('#start').fill('0.25');
   await page.locator('#end').fill('1.25');
+  await page.locator('#rate-mode').selectOption('size');
+  await page.locator('#target-size').fill('0.1');
+  assert.ok((await page.locator('#estimate').textContent()).includes('Mbps'));
+  await page.locator('#target-size').fill('0.01');
+  assert.equal(await page.locator('#run').isDisabled(),true);
+  await page.locator('#rate-mode').selectOption('bitrate');
   await page.locator('#bitrate').fill('0.3');
+  await page.locator('[popovertarget="help-size"]').click();
+  assert.equal(await page.locator('#help-size').isVisible(),true);
+  await page.keyboard.press('Escape');
   await page.locator('#run').click();
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
   assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());

@@ -6,3 +6,6 @@
 - Validate trim boundaries and report unsupported codecs rather than faking success.
 - Test settings and real media output; measure encode time, output size and peak memory before claiming performance improvements.
 - Keep docs concise. Work on main without force-pushing; preserve unrelated changes.
+- Read docs/README.md before changes; prefer established libraries and standard APIs, verify compatibility and licenses, and remove redundant code/docs.
+- Put supplementary explanations in accessible help chips; keep essential state, labels and warnings visible.
+- Version the PWA shell whenever public assets change; test offline startup, updates and actual output.
