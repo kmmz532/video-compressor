@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="./assets/style.css">
 <script type="module" src="./app.js"></script>
 <script type="module" src="./assets/pwa.js"></script>
+<script type="module" src="./assets/help.js"></script>
 </head>
 <body>
 <header><div class="brand"><img src="./assets/icon.svg" alt="" width="36" height="36"><span>Video Compressor</span></div><div class="header-actions"><button id="install-app" type="button" class="quiet" hidden>インストール</button><button id="update-app" type="button" class="quiet" hidden>更新</button></div></header>
@@ -44,7 +45,7 @@
 <video id="preview" controls playsinline preload="metadata"></video>
 <p id="preview-note" class="muted" hidden>このブラウザでは元動画をプレビューできない。時間を数値で指定できる。</p>
 <p id="source-info" class="muted file-info"></p>
-<div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" popovertarget="help-trim" aria-label="補足説明">?</button><div id="help-trim" class="help-popover" popover>開始・終了時刻を秒単位で指定する。スライダーで調整することもできる。</div></div>
+<div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" data-help="help-trim" aria-label="切り取り範囲の説明">?</button><div id="help-trim" class="help-tooltip" popover="manual">開始・終了時刻を秒単位で指定する。スライダーで調整することもできる。</div></div>
 <div id="timeline" class="timeline">
 <canvas id="thumbnails" width="768" height="84" aria-hidden="true"></canvas>
 <div class="timeline-shade" aria-hidden="true"><span id="selection"></span><i id="playhead"></i></div>
@@ -60,13 +61,13 @@
 <form id="settings" class="panel settings">
 <h2>出力設定</h2>
 <fieldset id="controls">
-<div><div class="field-head"><label for="mode">処理モード</label><button type="button" class="help-chip" popovertarget="help-mode" aria-label="補足説明">?</button><div id="help-mode" class="help-popover" popover>圧縮では再エンコードする。切り取りでは対応するコーデックや境界に応じて再エンコードを省略する。無劣化は保証されない。</div></div><select id="mode"><option value="compress">圧縮・変換</option><option value="trim">切り取り・形式変換（再圧縮を最小化）</option></select></div>
+<div><div class="field-head"><label for="mode">処理モード</label><button type="button" class="help-chip" data-help="help-mode" aria-label="処理モードの説明">?</button><div id="help-mode" class="help-tooltip" popover="manual">圧縮では再エンコードする。切り取りでは対応するコーデックや境界に応じて再エンコードを省略する。無劣化は保証されない。</div></div><select id="mode"><option value="compress">圧縮・変換</option><option value="trim">切り取り・形式変換（再圧縮を最小化）</option></select></div>
 <label>形式<select id="format"><option value="mp4">MP4 / H.264 + AAC</option><option value="webm">WebM / VP9 + Opus</option></select></label>
 <div id="compression" class="fields">
 <label>画質プリセット<select id="preset"><option value="small">小容量</option><option value="balanced" selected>バランス</option><option value="high">高画質</option><option value="custom">カスタム</option></select></label>
 <div class="fields two"><label>最大解像度<select id="resolution"><option value="0">元のサイズ</option><option value="1920">1920 × 1080相当</option><option value="1280" selected>1280 × 720相当</option><option value="854">854 × 480相当</option><option value="640">640 × 360相当</option></select></label>
 <label>フレームレート<select id="fps"><option value="0">元のまま</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label></div>
-<div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" popovertarget="help-size" aria-label="補足説明">?</button><div id="help-size" class="help-popover" popover>目標容量から音声・コンテナの容量を考慮して映像ビットレートを算出する。実際の出力容量は異なる場合がある。</div></div><select id="rate-mode"><option value="bitrate">ビットレート</option><option value="size">目標ファイル容量</option></select></div>
+<div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" data-help="help-size" aria-label="容量の指定方法の説明">?</button><div id="help-size" class="help-tooltip" popover="manual">目標容量から音声・コンテナの容量を考慮して映像ビットレートを算出する。実際の出力容量は異なる場合がある。</div></div><select id="rate-mode"><option value="bitrate">ビットレート</option><option value="size">目標ファイル容量</option></select></div>
 <label id="bitrate-setting">映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.1" max="100" step="any" value="2.5" required></label>
 <label id="target-setting" hidden>目標ファイル容量（MiB）<input id="target-size" type="number" min="0.01" max="1048576" step="any" value="10" disabled required></label>
 <label id="audio-setting">音声ビットレート（kbps）<select id="audio-bitrate"><option>64</option><option>96</option><option selected>128</option><option>192</option><option>256</option></select></label>
@@ -80,7 +81,7 @@
 </form>
 </section>
 <section id="result" class="panel result" hidden><div><h2>処理結果</h2><p id="result-info"></p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video></section>
-<section class="about"><div class="field-head"><h2>動画圧縮について</h2><button type="button" class="help-chip" popovertarget="help-app" aria-label="補足説明">?</button><div id="help-app" class="help-popover" popover>対応コーデックは端末とブラウザに依存する。主映像・主音声のみ出力し、字幕や追加トラックは対象外。大きな動画は端末の空き容量・メモリに注意する。初回の処理にはライブラリの取得が必要。iOSでは共有メニューからホーム画面に追加できる。</div></div><p>MP4・WebMへの変換、解像度・ビットレートの調整、音声削除に対応。</p></section>
+<section class="about"><div class="field-head"><h2>動画圧縮について</h2><button type="button" class="help-chip" data-help="help-app" aria-label="動画圧縮についての説明">?</button><div id="help-app" class="help-tooltip" popover="manual">対応コーデックは端末とブラウザに依存する。主映像・主音声のみ出力し、字幕や追加トラックは対象外。大きな動画は端末の空き容量・メモリに注意する。初回の処理にはライブラリの取得が必要。iOSでは共有メニューからホーム画面に追加できる。</div></div><p>MP4・WebMへの変換、解像度・ビットレートの調整、音声削除に対応。</p></section>
 </main>
 <footer>Video Compressor</footer>
 <noscript>動画の処理にはJavaScriptが必要である。</noscript>
