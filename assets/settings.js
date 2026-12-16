@@ -131,7 +131,7 @@ export function clock(seconds) {
 
 export function videoCodec(format, codec = 'auto') {
   if (!Object.hasOwn(FORMATS, format)) throw new Error('出力形式が正しくない。');
-  if (codec === 'auto') return undefined;
+  if (codec === 'auto' || (codec === 'fast' && !FORMATS[format].compatibility)) return undefined;
   if (!FORMATS[format].codecs.includes(codec)) throw new Error('出力形式とコーデックの組み合わせが正しくない。');
   return codec;
 }
@@ -160,7 +160,7 @@ export function availableCodecs(format, compatibility = false) {
 }
 
 export function conversionKey(s) {
-  return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.mute,s.strip]);
+  return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.mute,s.strip,s.rateMode]);
 }
 
 
@@ -181,7 +181,7 @@ export function assessConversion(s, info, sourceBytes) {
   const compatibility = !!(info.compatibility || format?.compatibility);
   const compress = s.mode === 'compress';
   const modeValid = compress || s.mode === 'trim';
-  const codecValid = !!format && (s.codec === 'auto' || availableCodecs(s.format,compatibility).includes(s.codec));
+  const codecValid = !!format && (s.codec === 'auto' || (s.codec === 'fast' && !compatibility) || availableCodecs(s.format,compatibility).includes(s.codec));
   const audioRequired = info.hasAudio && !s.mute;
   const audioRate = audioRequired ? s.audioBitrate : 0;
   const rateValid = !compress || (Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
@@ -189,4 +189,17 @@ export function assessConversion(s, info, sourceBytes) {
   const bytes = range && compress && rateValid ? estimatedOutputBytes(s.end-s.start,s.bitrate,audioRate) : null;
   const oversized = compatibility && (sourceBytes > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));
   return {validRange:range,bytes,compatibility,oversized,valid:range && modeValid && codecValid && rateValid && !oversized};
+}
+
+// Prefer established fast encoders, but let the device capability check decide.
+export function fastCodecOrder(supported) {
+  return ['avc','vp8','hevc','vp9','av1'].filter(codec=>supported.includes(codec));
+}
+
+// Sampling is approximate: leave headroom, never alter fixed/target-rate or trim behavior.
+export function mayCopyAudio(s, info) {
+  return s.mode === 'compress' && s.rateMode === 'auto' && !s.mute && info.hasAudio
+    && s.start === 0 && s.end === info.duration
+    && Number.isFinite(info.audioKbps) && info.audioKbps > 0
+    && info.audioKbps <= s.audioBitrate * .8;
 }

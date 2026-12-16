@@ -1,5 +1,5 @@
 const PREFIX = 'video-compressor:' + self.registration.scope + ':';
-const SHELL = PREFIX + 'shell-v20';
+const SHELL = PREFIX + 'shell-v21';
 const MEDIA = PREFIX + 'media-1.66.7';
 const COMPAT = PREFIX + 'compat-0.12.10';
 const files = ['./index.html','./app.js','./assets/style.css','./assets/settings.js','./assets/timeline.js','./assets/media-worker.js','./assets/worker-client.js','./assets/compatibility.js','./assets/pwa.js','./assets/help.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-maskable.png','./manifest.webmanifest'];

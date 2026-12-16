@@ -139,3 +139,17 @@ test('shared settings assessment covers invalid range, mute, formats and limits'
   assert.deepEqual(resolveRates(silent,1e6,base),{bitrate:.5,audioBitrate:0});
   assert.equal(assessConversion({...base,audioBitrate:0},silent,1e6).valid,true);
 });
+
+test('speed preference and conservative audio copy eligibility',async()=>{
+  const {fastCodecOrder,mayCopyAudio,assessConversion,conversionKey}=await import('../assets/settings.js');
+  assert.deepEqual(fastCodecOrder(['av1','vp9','vp8']),['vp8','vp9','av1']);
+  assert.deepEqual(fastCodecOrder(['hevc','avc']),['avc','hevc']);
+  const info={duration:10,hasAudio:true,audioKbps:64};
+  const s={start:0,end:10,format:'webm',codec:'fast',mode:'compress',rateMode:'auto',bitrate:1,audioBitrate:96,mute:false};
+  assert.equal(mayCopyAudio(s,info),true);
+  for(const changed of [{rateMode:'size'},{rateMode:'bitrate'},{end:9},{mute:true},{audioBitrate:64},{mode:'trim'}]) assert.equal(mayCopyAudio({...s,...changed},info),false);
+  assert.equal(mayCopyAudio(s,{...info,audioKbps:null}),false);
+  assert.equal(assessConversion(s,info,1000000).valid,true);
+  assert.equal(assessConversion({...s,format:'avi'},info,1000000).valid,false);
+  assert.notEqual(conversionKey(s),conversionKey({...s,rateMode:'bitrate'}));
+});

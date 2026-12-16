@@ -1,4 +1,4 @@
-import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput, accelerationPreference, assessConversion } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput, accelerationPreference, assessConversion, fastCodecOrder, mayCopyAudio } from './settings.js';
 
 let libraryPromise;
 const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
@@ -59,7 +59,7 @@ self.onmessage = async ({ data }) => {
     if (!validRange(s.start, s.end, info.duration)) throw new Error('切り取り範囲が正しくない。');
     const assessment = assessConversion(s, info, fileSize);
     if (!assessment.valid) throw new Error(assessment.oversized ? '互換処理の容量上限を超えている。' : '出力設定が正しくない。');
-    const codec = videoCodec(s.format, s.codec);
+    let codec = videoCodec(s.format, s.codec);
     if (assessment.compatibility) {
       const start = performance.now();
       const engine = await compatibility();
@@ -99,15 +99,25 @@ self.onmessage = async ({ data }) => {
     if (s.start > 0) trim.start = info.offset + s.start;
     if (s.end < info.duration) trim.end = info.offset + s.end;
     const compress = s.mode === 'compress';
+    const initStart = performance.now();
     const acceleration = accelerationPreference(s.acceleration);
+    const resized = dimensions(info.width, info.height, s.resolution);
+    if (compress && s.codec === 'fast') {
+      const supported = fastCodecOrder(container.getSupportedVideoCodecs());
+      const options = {width:resized.width ?? info.width,height:resized.height ?? info.height,bitrate:Math.round(s.bitrate*1e6)};
+      codec = await m.getFirstEncodableVideoCodec(supported,options) ?? undefined;
+    }
     const v = { ...(codec ? { codec } : {}), hardwareAcceleration: acceleration };
     const a = s.mute || !audio ? { discard: true } : {};
+    let audioCopyEligible = false;
     if (compress) {
-      Object.assign(v, dimensions(info.width, info.height, s.resolution), { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
+      Object.assign(v, resized, { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
       if (s.fps) v.frameRate = s.fps;
-      if (!s.mute && audio) Object.assign(a, { bitrate: s.audioBitrate * 1000, forceTranscode: true });
+      if (!s.mute && audio) {
+        audioCopyEligible = mayCopyAudio(s,info) && container.getSupportedAudioCodecs().includes(await audio.getCodec());
+        if (!audioCopyEligible) Object.assign(a, { bitrate: s.audioBitrate * 1000, forceTranscode: true });
+      }
     }
-    const initStart = performance.now();
     conversion = await m.Conversion.init({
       input, output, tracks: 'primary', video: v, audio: a, trim,
       ...(s.strip ? { tags: {} } : {}),
@@ -129,7 +139,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ type: 'progress', value: 0, disk: !!writable });
     const encodeStart = performance.now();
     await conversion.execute();
-    const metrics = { reused, initMs: encodeStart-initStart, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', requestedCodec: codec ?? 'auto', acceleration, engine:'native' };
+    const metrics = { reused, initMs: encodeStart-initStart, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', requestedCodec: s.codec, selectedCodec: codec ?? 'auto', audioCopyEligible, acceleration, engine:'native' };
     const mime = FORMATS[format].mime;
     if (tempFile) {
       const file = await tempFile.getFile();

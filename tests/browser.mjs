@@ -171,8 +171,9 @@ try {
   assert.equal(await page.locator('#estimate-label').textContent(),'処理後の容量');
   assert.ok(!(await page.locator('#estimate').textContent()).includes('約'));
   const calls = await page.evaluate(()=>window.convertCalls);
+  assert.equal(await page.locator('#run').isVisible(),false,'only the result download remains');
   const repeated = page.waitForEvent('download',{timeout:30000});
-  await page.locator('#run').click();
+  await page.locator('#download').click();
   await repeated;
   assert.equal(await page.evaluate(()=>window.convertCalls),calls,'same settings must reuse the existing output');
   await page.locator('#auto-download').uncheck();
@@ -182,6 +183,7 @@ try {
   const countDownloads = () => manualDownloads++;
   page.on('download', countDownloads);
   await page.locator('#mode').selectOption('trim');
+  assert.equal(await page.locator('#run').isVisible(),true,'changed settings restore the processing action');
   assert.equal(await page.locator('#estimate-label').textContent(),'推定容量');
   assert.equal(await page.locator('#result-heading').textContent(),'前回の処理結果');
   await page.locator('#reset-trim').click();
@@ -206,7 +208,7 @@ try {
   assert.ok(!tracks.some(t => t.codec_type === 'audio'));
   assert.equal(await page.evaluate(()=>window.workerStarts),1,'repeat conversion reuses the input worker');
   await page.locator('#mode').selectOption('compress');
-  await page.locator('#codec').selectOption('vp8');
+  await page.locator('#codec').selectOption('fast');
   await page.locator('#run').click();
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, {timeout:90000});
   assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());

@@ -62,9 +62,9 @@ function currentResult(s = settings()) {
 
 function updateActionLabel() {
   const same = !!info && currentResult();
-  $('run').textContent = same
-    ? ($('auto-download').checked ? 'もう一度ダウンロード' : '処理結果を表示')
-    : ($('mode').value === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
+  $('run').hidden = busy || same;
+  if (same) $('run').disabled = true;
+  $('run').textContent = ($('mode').value === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
 }
 
 function revealResult() {
@@ -108,7 +108,7 @@ function settings() {
     mode: $('mode').value, format: $('format').value, codec: $('codec').value,
     acceleration: $('acceleration').value,
     resolution, fps,
-    bitrate, audioBitrate, target,
+    bitrate, audioBitrate, target, rateMode: $('rate-mode').value,
     mute: $('mute').checked, strip: $('strip').checked,
   };
 }
@@ -155,7 +155,7 @@ function update() {
     : displayBytes != null ? formatBytes(file.size) + ' → ' + (measured ? '' : '約 ') + formatBytes(displayBytes) + '（' + Math.abs(Math.round((1-displayBytes/file.size)*100)) + '% ' + (displayBytes <= file.size ? '削減' : '増加') + '）' + (targetMode && !measured ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '')
     : s.mode !== 'compress' ? '再圧縮の有無により変動'
     : auto ? 'これ以上の圧縮は困難' : '指定容量が対応範囲外';
-  if(same && !busy && valid) $('run').disabled = false;
+
 }
 
 function updateTrimHandles(start,end) {
@@ -314,9 +314,12 @@ for (const side of ['start','end']) {
 }
 function updateCodecs() {
   const old = $('codec').value;
-  const codecs = availableCodecs($('format').value, info?.compatibility || FORMATS[$('format').value].compatibility);
-  $('codec').replaceChildren(new Option('自動','auto'), ...codecs.map(codec => new Option(CODEC_LABELS[codec], codec)));
-  if (codecs.includes(old)) $('codec').value = old;
+  const compat = !!(info?.compatibility || FORMATS[$('format').value].compatibility);
+  const codecs = availableCodecs($('format').value, compat);
+  const options = [new Option('自動','auto')];
+  if (!compat) options.push(new Option('自動（速度優先）','fast'));
+  $('codec').replaceChildren(...options, ...codecs.map(codec => new Option(CODEC_LABELS[codec], codec)));
+  if (codecs.includes(old) || (!compat && old === 'fast')) $('codec').value = old;
 }
 function applyPreset(name) {
   if (!info || !file) return;
