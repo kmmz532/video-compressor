@@ -75,11 +75,11 @@
 <div><div class="field-head"><label for="rate-mode">容量の指定方法</label><button type="button" class="help-chip" data-help="help-size" aria-label="容量の指定方法の説明">?</button><div id="help-size" class="help-tooltip" popover="manual">自動では品質・解像度・FPSに応じて映像ビットレートを変更する。固定ビットレート・目標容量では解像度やFPSを変えても推定容量が変わらないことがある。</div></div><select id="rate-mode"><option value="auto">自動</option><option value="bitrate">固定ビットレート</option><option value="size">目標ファイル容量</option></select></div>
 <label id="bitrate-setting">映像ビットレート（Mbps）<input id="bitrate" type="number" min="0.1" max="100" step="any" value="2.5" required></label>
 <label id="target-setting" hidden>目標ファイル容量（MiB）<input id="target-size" type="number" min="0.01" max="1048576" step="any" value="10" disabled required></label>
-<label id="audio-setting">音声ビットレート（kbps）<select id="audio-bitrate"><option>64</option><option>96</option><option selected>128</option><option>192</option><option>256</option></select></label>
+<label id="audio-setting">音声ビットレート（kbps）<select id="audio-bitrate"><option>16</option><option>24</option><option>32</option><option>48</option><option>64</option><option>96</option><option selected>128</option><option>192</option><option>256</option></select></label>
 </div>
 <label class="check"><input id="strip" type="checkbox" checked> 説明メタデータを削除</label>
 </div></details>
-<div class="estimate-heading"><span>推定容量</span><button type="button" class="help-chip" data-help="help-estimate" aria-label="推定容量の説明">?</button><div id="help-estimate" class="help-tooltip" popover="manual">ビットレートと切り取り後の長さから計算する概算。動画の内容・コーデック・実際の圧縮結果によって変動する。</div></div>
+<div class="estimate-heading"><span>推定容量</span><button type="button" class="help-chip" data-help="help-estimate" aria-label="推定容量の説明">?</button><div id="help-estimate" class="help-tooltip" popover="manual">映像・音声・コンテナ分を含む概算。自動設定では元容量より小さくなるように調整する。実際の結果は変動し、固定ビットレートや目標容量では増加する場合もある。</div></div>
 <p class="estimate" id="estimate"></p>
 <button class="primary" id="run" type="submit">動画を処理</button>
 </fieldset>

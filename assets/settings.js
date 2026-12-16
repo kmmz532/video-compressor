@@ -36,15 +36,30 @@ export function defaultFormat(name, mime = '') {
   return Object.keys(FORMATS).find(key => FORMATS[key].mime === type) || 'mp4';
 }
 
-export function automaticBitrate(info, sourceBytes, resolution, fps, factor) {
+export const AUDIO_RATES = [16,24,32,48,64,96,128,192,256];
+
+// Budget the entire container, not just the video track.
+export function automaticRates(info, sourceBytes, resolution, fps, factor, requestedAudio = 0) {
   const d = dimensions(info.width, info.height, resolution);
   const pixels = (d.width || info.width) * (d.height || info.height);
   const originalPixels = Math.max(1, info.width * info.height);
   const sourceFPS = info.fps > 0 ? info.fps : 30;
-  const frameRatio = fps ? fps / sourceFPS : 1;
-  const sourceRate = Math.max(.1, sourceBytes * 8 / info.duration / 1e6 - (info.hasAudio ? .128 : 0));
-  const rate = sourceRate * factor * Math.pow(pixels / originalPixels, .75) * Math.pow(frameRatio, .7);
-  return Math.max(.1, Math.min(100, Math.round(rate * 1000) / 1000));
+  const frameRatio = fps ? Math.min(1, fps / sourceFPS) : 1;
+  const sourceRate = sourceBytes * 8 / info.duration / 1e6;
+  const ceiling = sourceRate * .95 * .96;
+  const minimumAudio = requestedAudio > 0 ? AUDIO_RATES[0] : 0;
+  const minimum = .1 + minimumAudio / 1000;
+  if (!Number.isFinite(ceiling) || ceiling < minimum) return { bitrate: NaN, audioBitrate: minimumAudio };
+  const scale = Math.pow(pixels / originalPixels, .75) * Math.pow(frameRatio, .7);
+  const budget = Math.min(ceiling, Math.max(minimum, sourceRate * .96 * factor * scale));
+  const audioCap = Math.min(requestedAudio, (budget - .1) * 1000, Math.max(minimumAudio, budget * 300));
+  const audioBitrate = requestedAudio > 0 ? AUDIO_RATES.filter(rate => rate <= audioCap + 1e-7).at(-1) ?? minimumAudio : 0;
+  const bitrate = Math.min(100, Math.floor((budget - audioBitrate / 1000 + 1e-10) * 1e6) / 1e6);
+  return { bitrate: bitrate >= .1 ? bitrate : NaN, audioBitrate };
+}
+
+export function automaticBitrate(info, sourceBytes, resolution, fps, factor) {
+  return automaticRates(info, sourceBytes, resolution, fps, factor).bitrate;
 }
 
 export function estimatedOutputBytes(seconds, videoMbps, audioKbps) {

@@ -69,3 +69,19 @@ test('legacy formats use compatibility codecs and preserve extensions', async ()
   assert.equal(defaultFormat('clip.mts'),'mts');
   assert.deepEqual(availableCodecs('webm',true),['vp9','vp8']);
 });
+
+test('automatic compression reserves audio and muxing within original size', async () => {
+  const { automaticRates, PRESETS, estimatedOutputBytes } = await import('../assets/settings.js');
+  const bytes = Math.round(17.8*1024**2);
+  for (const duration of [10,60,120,300,600]) {
+    for (const p of Object.values(PRESETS)) {
+      const info = {width:1920,height:1080,fps:30,duration,hasAudio:true};
+      const rates = automaticRates(info,bytes,p.resolution,p.fps,p.factor,p.audioBitrate);
+      if (Number.isFinite(rates.bitrate)) {
+        assert.ok(estimatedOutputBytes(duration,rates.bitrate,rates.audioBitrate) < bytes);
+        assert.ok(rates.audioBitrate <= p.audioBitrate);
+      }
+    }
+  }
+  assert.ok(Number.isNaN(automaticRates({width:640,height:360,duration:1000,fps:30},10000,0,0,.95,128).bitrate));
+});

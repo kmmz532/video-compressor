@@ -47,6 +47,7 @@ try {
   assert.equal(await page.locator('#advanced').evaluate(el=>el.open),false);
   await page.locator('#preset').selectOption('highest');
   const highest = await page.locator('#estimate').textContent();
+  assert.ok(highest.includes('削減'),highest);
   await page.locator('#preset').selectOption('lowest');
   assert.notEqual(await page.locator('#estimate').textContent(),highest);
   await page.locator('#preset').selectOption('normal');

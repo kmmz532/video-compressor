@@ -24,7 +24,9 @@ function clean(core, path) {
 function run(core, command, args) {
   try {
     const code = core[command](...args);
-    if (code !== 0) throw new Error('互換処理に失敗した（' + code + '）。');
+    // core 0.12.10 reports -1 even when ffprobe writes valid JSON (upstream #817).
+    // Only accept that probe result after parsing and validating its output below.
+    if (code !== 0 && !(command === 'ffprobe' && code === -1 && core.FS.analyzePath(probePath).exists)) throw new Error('互換処理に失敗した（' + code + '）。');
   } finally {
     core.reset();
   }

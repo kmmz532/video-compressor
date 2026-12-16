@@ -1,10 +1,10 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, automaticBitrate, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT } from './assets/settings.js';
+import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
-let thumbnailsReady = false, quality = 'normal';
+let thumbnailsReady = false, quality = 'normal', requestedAudio = 128;
 const nativeGroup = document.createElement('optgroup');
 nativeGroup.label = '通常形式';
 const compatGroup = document.createElement('optgroup');
@@ -50,11 +50,12 @@ function setBusy(value) {
 
 function settings() {
   const start = $('start').valueAsNumber, end = $('end').valueAsNumber;
-  const audioBitrate = +$('audio-bitrate').value;
   const target = $('rate-mode').value === 'size' ? $('target-size').valueAsNumber : null;
-  const bitrate = target !== null ? targetBitrate(target, end-start, $('mute').checked || !info?.hasAudio ? 0 : audioBitrate)
-    : $('rate-mode').value === 'auto' && info ? automaticBitrate(info, file.size, +$('resolution').value, +$('fps').value, PRESETS[quality].factor)
-    : $('bitrate').valueAsNumber;
+  const hasAudio = info?.hasAudio && !$('mute').checked;
+  const auto = $('rate-mode').value === 'auto' && info;
+  const rates = auto ? automaticRates(info, file.size, +$('resolution').value, +$('fps').value, PRESETS[quality].factor, hasAudio ? requestedAudio : 0) : null;
+  const audioBitrate = rates && hasAudio ? rates.audioBitrate : +$('audio-bitrate').value;
+  const bitrate = rates ? rates.bitrate : target !== null ? targetBitrate(target, end-start, hasAudio ? audioBitrate : 0) : $('bitrate').valueAsNumber;
   return {
     start, end,
     mode: $('mode').value, format: $('format').value, codec: $('codec').value,
@@ -75,7 +76,10 @@ function update() {
   $('quality-row').hidden = s.mode !== 'compress';
   $('preset').disabled = busy || s.mode !== 'compress';
   $('mute-row').hidden = !info.hasAudio;
-  if (auto) $('bitrate').value = s.bitrate;
+  if (auto) {
+    $('bitrate').value = Number.isFinite(s.bitrate) ? s.bitrate : '';
+    if (!s.mute && info.hasAudio) $('audio-bitrate').value = s.audioBitrate;
+  }
   $('bitrate-setting').hidden = targetMode;
   $('target-setting').hidden = !targetMode;
   $('bitrate').disabled = busy || s.mode !== 'compress' || targetMode || auto;
@@ -101,7 +105,7 @@ function update() {
   if (oversized) $('run').disabled = true;
   $('estimate').textContent = !valid ? '範囲を確認'
     : s.mode !== 'compress' ? '再圧縮の有無により変動'
-    : bytes === null ? '指定容量が対応範囲外'
+    : bytes === null ? (auto ? 'これ以上の圧縮は困難' : '指定容量が対応範囲外')
     : formatBytes(file.size) + ' → 約 ' + formatBytes(bytes) + '（' + Math.abs(Math.round((1-bytes/file.size)*100)) + '% ' + (bytes <= file.size ? '削減' : '増加') + '）' + (targetMode ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '');
 }
 
@@ -254,11 +258,15 @@ function applyPreset(name) {
   $('codec').value = 'auto';
   $('resolution').value = preset.resolution;
   $('fps').value = preset.fps && info?.fps > 0 && info.fps <= preset.fps ? 0 : preset.fps;
-  $('audio-bitrate').value = preset.audioBitrate;
+  requestedAudio = preset.audioBitrate;
+  $('audio-bitrate').value = requestedAudio;
   update();
 }
 $('preset').addEventListener('change', () => applyPreset($('preset').value));
-for (const id of ['resolution','bitrate','fps','audio-bitrate','rate-mode','target-size','codec']) $(id).addEventListener('input', () => { $('preset').value = 'custom'; update(); });
+for (const id of ['resolution','bitrate','fps','audio-bitrate','rate-mode','target-size','codec']) $(id).addEventListener('input', () => {
+  if (id === 'audio-bitrate') requestedAudio = +$('audio-bitrate').value;
+  $('preset').value = 'custom'; update();
+});
 $('format').addEventListener('change', () => { updateCodecs(); $('format-note').hidden = true; update(); });
 for (const id of ['mode','mute','strip']) $(id).addEventListener('change', update);
 
