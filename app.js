@@ -47,16 +47,36 @@ function releaseResult() {
 function setBusy(value) {
   busy = value;
   $('controls').disabled = value;
+  $('auto-download').disabled = !info;
   $('file').disabled = value;
   $('run').disabled = value || !info;
   $('run').hidden = value;
-  for (const id of trimIds) $(id).disabled = value;
+  for (const id of trimIds) $(id).disabled = value || !info;
   $('progress-box').hidden = !value;
   if (!value) {
     clearInterval(progressTimer);
     progressTimer = null;
     update();
   }
+}
+
+// Keep the output panel discoverable before metadata is available; help and details remain usable.
+function resetOutputControls() {
+  const values = {format:'',preset:'auto',mode:'compress',codec:'auto',acceleration:'no-preference',resolution:'0',fps:'0','bitrate':'','audio-bitrate':'128','rate-mode':'auto','target-size':'10'};
+  for (const [id,value] of Object.entries(values)) $(id).value = value;
+  quality = 'auto';
+  requestedAudio = 128;
+  $('mute').checked = false;
+  $('strip').checked = true;
+  for (const id of ['compat-note','format-note','target-setting']) $(id).hidden = true;
+  for (const id of ['quality-row','mute-row','acceleration-setting','compression','bitrate-setting','audio-setting']) $(id).hidden = false;
+  for (const control of $('controls').querySelectorAll('select,input')) control.disabled = true;
+  $('controls').disabled = false;
+  $('estimate-label').textContent = '推定容量';
+  $('estimate').textContent = '動画を選択すると表示';
+  $('auto-download').disabled = true;
+  $('run').disabled = true;
+  updateActionLabel();
 }
 
 function currentResult(s = settings()) {
@@ -266,6 +286,7 @@ function clearSource() {
   $('drop').hidden = false;
   $('drop').after($('status'));
   setBusy(false);
+  resetOutputControls();
 }
 
 function launch(data, handler) {
@@ -292,6 +313,9 @@ function openFile(selected) {
     }
     if (message.type !== 'metadata') return;
     info = message.info;
+    for (const control of $('controls').querySelectorAll('select,input')) control.disabled = false;
+    for (const id of trimIds) $(id).disabled = false;
+    $('auto-download').disabled = false;
     $('source-info').textContent = file.name + ' · ' + formatBytes(file.size) + ' · ' + info.width + ' × ' + info.height + ' · ' + info.duration.toFixed(2) + ' 秒';
     for (const id of ['start','end']) $(id).max = info.duration;
     $('mute').checked = false;
@@ -303,7 +327,6 @@ function openFile(selected) {
     const ext = file.name.split('.').pop().toLowerCase();
     $('format-note').hidden = ext === $('format').value || !file.name.includes('.');
     $('format-note').textContent = '元の拡張子では出力できないため ' + FORMATS[$('format').value].label + ' を選択した。';
-    $('advanced').open = false;
     $('strip').checked = true;
     applyPreset('auto');
     $('preview-note').hidden = true;
@@ -325,7 +348,7 @@ $('file').addEventListener('change', e => openFile(e.target.files[0]));
 $('drop').addEventListener('dragover', e => { e.preventDefault(); if (!busy) $('drop').classList.add('drag'); });
 $('drop').addEventListener('dragleave', () => $('drop').classList.remove('drag'));
 $('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); openFile(e.dataTransfer.files[0]); });
-$('clear').onclick = () => { clearSource(); status(''); $('file').focus(); };
+$('clear').onclick = () => { if (!busy) $('file').click(); };
 $('preview').addEventListener('error', () => { $('preview-note').hidden = !sourceUrl; update(); });
 $('preview').addEventListener('loadedmetadata', update);
 $('preview').addEventListener('timeupdate', updatePlayhead);
@@ -465,4 +488,5 @@ window.addEventListener('pagehide', e => {
   void removeTemp(tempName);
   void removeTemp(resultTemp);
 });
+resetOutputControls();
 if (!window.isSecureContext || !('Worker' in window)) status('HTTPSとWeb Workerに対応したブラウザが必要である。', true);

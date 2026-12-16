@@ -33,7 +33,6 @@ try {
     if(!navigator.serviceWorker.controller) await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
   });
   for (const source of sources) {
-    if(await page.locator('#editor').isVisible()) await page.locator('#clear').click();
     const coldStart = Date.now();
     await page.locator('#file').setInputFiles(source);
     await page.locator('#editor').waitFor({state:'visible',timeout:90000});
