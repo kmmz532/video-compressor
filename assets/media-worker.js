@@ -24,8 +24,13 @@ async function metadata(input) {
   const end = await input.computeDuration(tracks);
   const duration = end - offset;
   if (!Number.isFinite(duration) || duration <= 0) throw new Error('動画の長さを取得できない。');
-  const stats = await video.computePacketStats(32).catch(() => null);
-  return { video, audio, info: { duration, offset, width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), hasAudio: !!audio, fps: stats?.averagePacketRate || 0 } };
+  const [stats, audioStats, width, height] = await Promise.all([
+    video.computePacketStats(32).catch(() => null),
+    audio ? audio.computePacketStats(32).catch(() => null) : null,
+    video.getDisplayWidth(), video.getDisplayHeight(),
+  ]);
+  const audioKbps = audioStats?.averageBitrate / 1000;
+  return { video, audio, info: { duration, offset, width, height, hasAudio: !!audio, fps: stats?.averagePacketRate || 0, audioKbps: Number.isFinite(audioKbps) && audioKbps > 0 ? audioKbps : null } };
 }
 
 self.onmessage = async ({ data }) => {

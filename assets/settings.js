@@ -43,6 +43,25 @@ export function accelerationPreference(value = 'no-preference') {
 
 export const AUDIO_RATES = [16,24,32,48,64,96,128,192,256];
 
+// Source-aware quality preset: preserve spatial/temporal resolution and aim for
+// a modest reduction on already efficient inputs, a larger one on dense inputs.
+// Bitrate density is a heuristic, not a perceptual-quality measurement.
+export function sourceQuality(info, sourceBytes) {
+  const total = sourceBytes * 8 / info.duration / 1e6;
+  const audio = info.hasAudio
+    ? Math.min(total * 1000, Number.isFinite(info.audioKbps) && info.audioKbps > 0 ? info.audioKbps : 128)
+    : 0;
+  const video = Math.max(0, total - audio / 1000);
+  const density = video * 1e6 / Math.max(1, info.width * info.height * (info.fps > 0 ? info.fps : 30));
+  const factor = .92 - .22 * Math.max(0, Math.min(1, (density - .04) / .20));
+  const audioBitrate = info.hasAudio ? AUDIO_RATES.filter(rate => rate <= audio).at(-1) ?? AUDIO_RATES[0] : 0;
+  return { resolution: 0, fps: 0, factor, audioBitrate };
+}
+
+export function qualityPreset(name, info, sourceBytes) {
+  return name === 'auto' ? sourceQuality(info, sourceBytes) : PRESETS[name];
+}
+
 // Budget the entire container, not just the video track.
 export function automaticRates(info, sourceBytes, resolution, fps, factor, requestedAudio = 0) {
   const d = dimensions(info.width, info.height, resolution);

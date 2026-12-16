@@ -103,3 +103,25 @@ test('measured estimates only reuse identical effective settings', async () => {
   assert.deepEqual(calibratedEstimate(2000,key,{key,bytes:1000}),{bytes:1000,measured:true});
   assert.deepEqual(calibratedEstimate(2000,key,{key:'other',bytes:1000}),{bytes:2000,measured:false});
 });
+
+test('source-aware auto quality preserves dimensions and fps while reducing budget', async () => {
+  const { sourceQuality, qualityPreset, automaticRates, estimatedOutputBytes, PRESETS } = await import('../assets/settings.js');
+  const info={width:1920,height:1080,fps:30,duration:60,hasAudio:true,audioKbps:96};
+  const dense=100*1024**2, sparse=10*1024**2;
+  const high=sourceQuality(info,dense), low=sourceQuality(info,sparse);
+  assert.equal(high.resolution,0);
+  assert.equal(high.fps,0);
+  assert.equal(high.audioBitrate,96);
+  assert.ok(high.factor<low.factor);
+  assert.ok(high.factor>=.7 && low.factor<=.92);
+  for(const bytes of [dense,sparse]){
+    const p=qualityPreset('auto',info,bytes);
+    const rates=automaticRates(info,bytes,p.resolution,p.fps,p.factor,p.audioBitrate);
+    assert.ok(Number.isFinite(rates.bitrate));
+    assert.ok(estimatedOutputBytes(info.duration,rates.bitrate,rates.audioBitrate)<bytes);
+    assert.ok(rates.audioBitrate<=96);
+  }
+  assert.equal(sourceQuality({...info,hasAudio:false},dense).audioBitrate,0);
+  assert.equal(sourceQuality({...info,audioKbps:null},dense).audioBitrate,128);
+  assert.equal(qualityPreset('highest',info,dense),PRESETS.highest);
+});

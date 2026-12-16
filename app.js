@@ -1,10 +1,10 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates, conversionKey, calibratedEstimate } from './assets/settings.js';
+import { validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates, conversionKey, calibratedEstimate, qualityPreset } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
-let thumbnailsReady = false, quality = 'normal', requestedAudio = 128;
+let thumbnailsReady = false, quality = 'auto', requestedAudio = 128;
 let progressTimer, progressValue = null, progressStarted = 0;
 let lastResult = null;
 const nativeGroup = document.createElement('optgroup');
@@ -100,7 +100,7 @@ function settings() {
   const target = $('rate-mode').value === 'size' ? $('target-size').valueAsNumber : null;
   const hasAudio = info?.hasAudio && !$('mute').checked;
   const auto = $('rate-mode').value === 'auto' && info;
-  const rates = auto ? automaticRates(info, file.size, +$('resolution').value, +$('fps').value, PRESETS[quality].factor, hasAudio ? requestedAudio : 0) : null;
+  const rates = auto ? automaticRates(info, file.size, +$('resolution').value, +$('fps').value, qualityPreset(quality, info, file.size).factor, hasAudio ? requestedAudio : 0) : null;
   const audioBitrate = rates && hasAudio ? rates.audioBitrate : +$('audio-bitrate').value;
   const bitrate = rates ? rates.bitrate : target !== null ? targetBitrate(target, end-start, hasAudio ? audioBitrate : 0) : $('bitrate').valueAsNumber;
   return {
@@ -264,7 +264,7 @@ function openFile(selected) {
     $('format-note').hidden = ext === $('format').value || !file.name.includes('.');
     $('format-note').textContent = '元の拡張子では出力できないため ' + FORMATS[$('format').value].label + ' を選択した。';
     $('advanced').open = false;
-    applyPreset('normal');
+    applyPreset('auto');
     $('preview-note').hidden = true;
     sourceUrl = URL.createObjectURL(file);
     $('preview').src = sourceUrl;
@@ -310,7 +310,8 @@ function updateCodecs() {
   if (codecs.includes(old)) $('codec').value = old;
 }
 function applyPreset(name) {
-  const preset = PRESETS[name];
+  if (!info || !file) return;
+  const preset = qualityPreset(name, info, file.size);
   if (!preset) return;
   quality = name;
   $('preset').value = name;
