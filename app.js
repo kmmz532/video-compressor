@@ -1,5 +1,5 @@
 import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion } from './assets/settings.js';
-import { renderThumbnails } from './assets/timeline.js';
+import { renderThumbnails, bindTrimHandle, normalizeTrim, adjustTrimBoundary } from './assets/timeline.js';
 import { createWorkerClient } from './assets/worker-client.js';
 import { closeHelp } from './assets/help.js';
 
@@ -16,7 +16,7 @@ const compatGroup = document.createElement('optgroup');
 compatGroup.label = '互換形式';
 for (const [id,format] of Object.entries(FORMATS)) (format.compatibility?compatGroup:nativeGroup).append(new Option(format.label,id));
 $('format').append(nativeGroup,compatGroup);
-const trimIds = ['start','end','start-slider','end-slider','set-start','set-end','reset-trim','clear','seek'];
+const trimIds = ['start','end','trim-start','trim-end','set-start','set-end','reset-trim','clear','seek'];
 const removeTemp = async name => {
   if (!name || !navigator.storage?.getDirectory) return;
   try { await (await navigator.storage.getDirectory()).removeEntry(name); } catch {}
@@ -140,10 +140,7 @@ function update() {
   $('run').disabled = busy || !canRun;
   updateActionLabel();
   $('clip-info').textContent = valid ? '切り取り後: ' + (s.end - s.start).toFixed(2) + ' 秒' : '開始・終了時刻を確認してほしい。';
-  if (valid) {
-    $('selection').style.left = (100 * s.start / info.duration) + '%';
-    $('selection').style.width = (100 * (s.end - s.start) / info.duration) + '%';
-  } else $('selection').style.width = '0';
+  updateTrimHandles(s.start,s.end);
   $('acceleration-setting').hidden = compat;
   $('acceleration').disabled = busy || compat;
   $('compat-note').hidden = !compat;
@@ -161,10 +158,32 @@ function update() {
   if(same && !busy && valid) $('run').disabled = false;
 }
 
+function updateTrimHandles(start,end) {
+  const duration = info.duration;
+  const range = normalizeTrim(start,end,duration);
+  $('selection').style.left = 100 * range.start/duration + '%';
+  $('selection').style.width = 100 * (range.end-range.start)/duration + '%';
+  for (const side of ['start','end']) {
+    const handle = $('trim-'+side), value = range[side];
+    handle.style.left = 100*value/duration+'%';
+    handle.setAttribute('aria-valuemin', side==='start'?0:range.start+range.gap);
+    handle.setAttribute('aria-valuemax', side==='start'?range.end-range.gap:duration);
+    handle.setAttribute('aria-valuenow',value);
+    handle.setAttribute('aria-valuetext',value.toFixed(3)+' 秒');
+  }
+}
+
 function setRange(start, end) {
-  $('start').value = $('start-slider').value = start;
-  $('end').value = $('end-slider').value = end;
+  $('start').value = start;
+  $('end').value = end;
   update();
+}
+
+function moveTrim(side,value) {
+  if (!info || busy) return;
+  const next = adjustTrimBoundary($('start').valueAsNumber,$('end').valueAsNumber,info.duration,side,value);
+  setRange(next.start,next.end);
+  if ($('preview').readyState >= 1) seekPreview(next[side]);
 }
 
 function stopThumbnails() {
@@ -242,7 +261,7 @@ function openFile(selected) {
     if (message.type !== 'metadata') return;
     info = message.info;
     $('source-info').textContent = file.name + ' · ' + formatBytes(file.size) + ' · ' + info.width + ' × ' + info.height + ' · ' + info.duration.toFixed(2) + ' 秒';
-    for (const id of ['start','end','start-slider','end-slider']) $(id).max = info.duration;
+    for (const id of ['start','end']) $(id).max = info.duration;
     $('mute').checked = false;
     $('mode').value = 'compress';
     $('format').value = defaultFormat(file.name, file.type);
@@ -284,15 +303,15 @@ $('seek').addEventListener('input', () => {
   }
 });
 $('reset-trim').onclick = () => setRange(0, info.duration);
-$('set-start').onclick = () => setRange(Math.min($('preview').currentTime, Math.max(0, +$('end').value - .001)), +$('end').value);
-$('set-end').onclick = () => setRange(+$('start').value, Math.min(info.duration, Math.max(+$('start').value + .001, $('preview').currentTime)));
-for (const id of ['start','end']) $(id).addEventListener('input', () => { $(id + '-slider').value = $(id).value; update(); });
-for (const id of ['start','end']) $(id+'-slider').addEventListener('input', () => {
-  const start = id === 'start' ? Math.min(+$(id+'-slider').value, Math.max(0, +$('end').value - .001)) : +$('start').value;
-  const end = id === 'end' ? Math.max(+$(id+'-slider').value, Math.min(info.duration, +$('start').value + .001)) : +$('end').value;
-  setRange(start,end);
-  if ($('preview').readyState >= 1) seekPreview(id === 'start' ? start : end);
-});
+$('set-start').onclick = () => moveTrim('start',$('preview').currentTime);
+$('set-end').onclick = () => moveTrim('end',$('preview').currentTime);
+for (const id of ['start','end']) $(id).addEventListener('input', update);
+for (const side of ['start','end']) {
+  bindTrimHandle($('trim-'+side),$('timeline'),side,
+    () => info && !busy ? {...normalizeTrim($('start').valueAsNumber,$('end').valueAsNumber,info.duration),duration:info.duration} : null,
+    value => moveTrim(side,value),
+    () => $('preview').pause());
+}
 function updateCodecs() {
   const old = $('codec').value;
   const codecs = availableCodecs($('format').value, info?.compatibility || FORMATS[$('format').value].compatibility);

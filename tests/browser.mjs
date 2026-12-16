@@ -60,6 +60,29 @@ try {
   assert.equal(await page.locator('#advanced').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#auto-download').isChecked(),true);
   assert.ok((await page.locator('#run').textContent()).includes('ダウンロード'));
+  // Direct handles synchronize numeric fields and cannot cross.
+  const timeline = await page.locator('#timeline').boundingBox();
+  const left = await page.locator('#trim-start').boundingBox();
+  const right = await page.locator('#trim-end').boundingBox();
+  await page.mouse.move(left.x+left.width/2,left.y+left.height/2);
+  await page.mouse.down();
+  await page.mouse.move(left.x+left.width/2+timeline.width*.25,left.y+left.height/2,{steps:5});
+  await page.mouse.up();
+  const start = Number(await page.locator('#start').inputValue());
+  const duration = Number(await page.locator('#end').inputValue());
+  assert.ok(Math.abs(start-duration*.25)<.05);
+  await page.mouse.move(right.x+right.width/2,right.y+right.height/2);
+  await page.mouse.down();
+  await page.mouse.move(right.x+right.width/2-timeline.width*.25,right.y+right.height/2,{steps:5});
+  await page.mouse.up();
+  assert.ok(Math.abs(Number(await page.locator('#end').inputValue())-duration*.75)<.05);
+  await page.locator('#trim-start').focus();
+  await page.keyboard.press('Home');
+  assert.equal(Number(await page.locator('#start').inputValue()),0);
+  await page.locator('#trim-end').focus();
+  await page.keyboard.press('End');
+  assert.equal(Number(await page.locator('#end').inputValue()),duration);
+  await page.locator('#reset-trim').click();
   await page.locator('#preset').selectOption('highest');
   const highest = await page.locator('#estimate').textContent();
   assert.ok(highest.includes('削減'),highest);
@@ -122,6 +145,8 @@ try {
   await page.locator('#progress-box').waitFor({state:'visible'});
   assert.equal(await page.locator('#auto-download').isEnabled(),true);
   assert.equal(await page.locator('#format').isDisabled(),true);
+  assert.equal(await page.locator('#trim-start').isDisabled(),true);
+  assert.equal(await page.locator('#trim-end').isDisabled(),true);
   await page.locator('#auto-download').check();
   await page.waitForFunction(()=>typeof window.releaseDone==='function');
   await page.evaluate(()=>{window.holdDone=false;window.releaseDone();window.releaseDone=null;});

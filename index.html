@@ -45,15 +45,15 @@
 <video id="preview" controls playsinline preload="metadata"></video>
 <p id="preview-note" class="muted" hidden>このブラウザでは元動画をプレビューできない。時間を数値で指定できる。</p>
 <p id="source-info" class="muted file-info"></p>
-<div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" data-help="help-trim" aria-label="切り取り範囲の説明">?</button><div id="help-trim" class="help-tooltip" popover="manual">開始・終了時刻を秒単位で指定する。スライダーで調整することもできる。</div></div>
+<div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" data-help="help-trim" aria-label="切り取り範囲の説明">?</button><div id="help-trim" class="help-tooltip" popover="manual">タイムラインの左右のハンドルをドラッグして開始・終了位置を調整する。中央を操作すると再生位置を移動できる。秒数の直接入力や、ハンドル選択時の矢印キーにも対応する。</div></div>
 <div id="timeline" class="timeline">
 <canvas id="thumbnails" width="768" height="84" aria-hidden="true"></canvas>
 <div class="timeline-shade" aria-hidden="true"><span id="selection"></span><i id="playhead"></i></div>
 <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="プレビュー再生位置">
+<button id="trim-start" class="trim-handle trim-start" type="button" role="slider" aria-label="開始位置" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></button>
+<button id="trim-end" class="trim-handle trim-end" type="button" role="slider" aria-label="終了位置" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1"></button>
 </div>
 <div class="timeline-labels"><span>0:00</span><span id="timeline-time">0:00</span><span id="timeline-end"></span></div>
-<div class="range-row"><label for="start-slider">開始位置</label><input id="start-slider" type="range" min="0" step="any" value="0"></div>
-<div class="range-row"><label for="end-slider">終了位置</label><input id="end-slider" type="range" min="0" step="any"></div>
 <div class="fields two"><label>開始（秒）<input id="start" type="number" min="0" step="any" required></label><label>終了（秒）<input id="end" type="number" min="0" step="any" required></label></div>
 <div class="actions"><button id="set-start" class="quiet" type="button">再生位置を開始に</button><button id="set-end" class="quiet" type="button">再生位置を終了に</button><button id="reset-trim" class="quiet" type="button">全体</button></div>
 <p id="clip-info" class="muted"></p>
