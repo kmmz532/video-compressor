@@ -83,6 +83,7 @@ try {
         assert.equal(video.codec_name,codec);
         assert.equal(video.width,reference.width);
         assert.equal(video.height,reference.height);
+        assert.equal(actual.streams.some(s=>s.codec_type==='audio'),inputProbe.streams.some(s=>s.codec_type==='audio'));
         assert.ok(Math.abs(Number(actual.format.duration)-seconds)<.2);
         const bytes=statSync(file).size;
         rows.push({source:basename(source),codec,acceleration,run,inspectMs,inputBytes:statSync(source).size,outputBytes:bytes,estimatedBytes:metrics.estimatedBytes,estimateErrorPct:100*(bytes-metrics.estimatedBytes)/metrics.estimatedBytes,initMs:metrics.initMs,encodeMs:metrics.encodeMs,totalMs:metrics.totalMs,realtimeFactor:seconds/(metrics.encodeMs/1000),ssim:ssim(source,file),reused:metrics.reused});

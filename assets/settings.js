@@ -182,9 +182,10 @@ export function assessConversion(s, info, sourceBytes) {
   const compress = s.mode === 'compress';
   const modeValid = compress || s.mode === 'trim';
   const codecValid = !!format && (s.codec === 'auto' || availableCodecs(s.format,compatibility).includes(s.codec));
-  const audioRate = s.mute || !info.hasAudio ? 0 : s.audioBitrate;
+  const audioRequired = info.hasAudio && !s.mute;
+  const audioRate = audioRequired ? s.audioBitrate : 0;
   const rateValid = !compress || (Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
-    && (audioRate === 0 ? s.mute || !info.hasAudio : AUDIO_RATES.includes(audioRate)));
+    && (!audioRequired || AUDIO_RATES.includes(audioRate)));
   const bytes = range && compress && rateValid ? estimatedOutputBytes(s.end-s.start,s.bitrate,audioRate) : null;
   const oversized = compatibility && (sourceBytes > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));
   return {validRange:range,bytes,compatibility,oversized,valid:range && modeValid && codecValid && rateValid && !oversized};

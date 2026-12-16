@@ -135,4 +135,7 @@ test('shared settings assessment covers invalid range, mute, formats and limits'
   assert.equal(assessConversion({...base,mute:true,audioBitrate:0},info,1e6).valid,true);
   assert.equal(assessConversion({...base,format:'avi'},info,300*1024**2).oversized,true);
   assert.deepEqual(resolveRates(info,1e6,{...base,mute:true}),{bitrate:.5,audioBitrate:0});
+  const silent={...info,hasAudio:false};
+  assert.deepEqual(resolveRates(silent,1e6,base),{bitrate:.5,audioBitrate:0});
+  assert.equal(assessConversion({...base,audioBitrate:0},silent,1e6).valid,true);
 });

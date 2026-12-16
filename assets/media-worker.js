@@ -101,11 +101,11 @@ self.onmessage = async ({ data }) => {
     const compress = s.mode === 'compress';
     const acceleration = accelerationPreference(s.acceleration);
     const v = { ...(codec ? { codec } : {}), hardwareAcceleration: acceleration };
-    const a = s.mute ? { discard: true } : {};
+    const a = s.mute || !audio ? { discard: true } : {};
     if (compress) {
       Object.assign(v, dimensions(info.width, info.height, s.resolution), { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
       if (s.fps) v.frameRate = s.fps;
-      if (!s.mute) Object.assign(a, { bitrate: s.audioBitrate * 1000, forceTranscode: true });
+      if (!s.mute && audio) Object.assign(a, { bitrate: s.audioBitrate * 1000, forceTranscode: true });
     }
     const initStart = performance.now();
     conversion = await m.Conversion.init({
