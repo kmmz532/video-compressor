@@ -154,7 +154,13 @@ try {
   await page.locator('#target-size').fill('0.1');
   assert.ok((await page.locator('#estimate').textContent()).includes('Mbps'));
   await page.locator('#target-size').fill('0.01');
+  // A one-second native clip can fit the new 8 kbps floor; a longer clip cannot.
+  assert.equal(await page.locator('#run').isDisabled(),false);
+  await page.locator('#start').fill('0');
+  await page.locator('#end').fill(String(duration));
   assert.equal(await page.locator('#run').isDisabled(),true);
+  await page.locator('#start').fill('0.25');
+  await page.locator('#end').fill('1.25');
   await page.locator('#rate-mode').selectOption('bitrate');
   await page.locator('#bitrate').fill('0.3');
   const help = page.locator('[data-help="help-size"]');
