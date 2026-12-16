@@ -38,3 +38,5 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}header{disp
     }
   }
 }
+
+.advanced{border:1px solid var(--line);border-radius:12px;min-width:0}.advanced>summary{cursor:pointer;padding:12px;font-size:.9rem;font-weight:600;user-select:none}.advanced-body{padding:0 12px 12px}.estimate-heading{display:flex;align-items:center;gap:7px;font-size:.88rem;font-weight:600}.estimate-heading+.estimate{margin-top:-6px;font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums}#format-note{margin:0;font-size:.8rem}#status:empty{display:none}main{padding-top:24px}.drop{margin-bottom:16px}

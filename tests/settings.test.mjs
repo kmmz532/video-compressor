@@ -30,14 +30,32 @@ test('size budgets account for audio and container overhead', () => {
 
 test('fast codec and output storage policy', async () => {
   const { videoCodec, fileFormat, preferMemory } = await import('../assets/settings.js');
-  assert.equal(videoCodec('webm-vp8'), 'vp8');
-  assert.equal(fileFormat('webm-vp8'), 'webm');
-  assert.equal(videoCodec('webm'), 'vp9');
-  assert.equal(videoCodec('mp4'), 'avc');
+  assert.equal(videoCodec('webm','vp8'), 'vp8');
+  assert.equal(fileFormat('webm'), 'webm');
+  assert.equal(videoCodec('webm','vp9'), 'vp9');
+  assert.equal(videoCodec('mp4','avc'), 'avc');
+  assert.equal(videoCodec('mov'), undefined);
+  assert.throws(() => videoCodec('ts','vp9'));
   assert.throws(() => videoCodec('bad'));
   const s = {mode:'compress',start:0,end:2,bitrate:1,audioBitrate:128,mute:false};
   assert.equal(preferMemory(1e6,s,true),true);
   assert.equal(preferMemory(20e6,s,true),false);
   assert.equal(preferMemory(1e6,{...s,end:100},true),false);
   assert.equal(preferMemory(1e6,{...s,mode:'trim'},true),false);
+});
+
+test('quality, dimensions and frame rate drive automatic estimates', async () => {
+  const { PRESETS, automaticBitrate, defaultFormat, estimatedOutputBytes } = await import('../assets/settings.js');
+  const info = {width:1920,height:1080,fps:60,duration:10,hasAudio:true};
+  const rate = (p) => automaticBitrate(info, 10e6, p.resolution, p.fps, p.factor);
+  const rates = Object.values(PRESETS).map(rate);
+  assert.ok(rates.every((value,i) => i===0 || value < rates[i-1]));
+  assert.ok(automaticBitrate(info,10e6,854,30,.55) < automaticBitrate(info,10e6,1280,30,.55));
+  assert.ok(automaticBitrate(info,10e6,1280,15,.55) < automaticBitrate(info,10e6,1280,30,.55));
+  assert.equal(defaultFormat('video.MOV'),'mov');
+  assert.equal(defaultFormat('video.m4v'),'m4v');
+  assert.equal(defaultFormat('video.mkv'),'mkv');
+  assert.equal(defaultFormat('video.m2ts'),'ts');
+  assert.equal(defaultFormat('video.avi'),'mp4');
+  assert.ok(estimatedOutputBytes(10,1,128) > estimateBytes(10,1,128));
 });

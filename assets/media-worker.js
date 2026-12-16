@@ -1,11 +1,11 @@
-import { dimensions, validRange, preferMemory, videoCodec, fileFormat } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS } from './settings.js';
 
 let libraryPromise;
 const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
 let active = false, session;
 
 async function openInput(m, file) {
-  const input = new m.Input({ source: new m.BlobSource(file), formats: [m.MP4, m.QTFF, m.MATROSKA, m.WEBM, m.MPEG_TS, m.OGG] });
+  const input = new m.Input({ source: new m.BlobSource(file), formats: m.ALL_FORMATS.filter(format => format !== m.HLS) });
   try {
     return { input, fileSize: file.size, ...await metadata(input) };
   } catch (error) {
@@ -23,7 +23,8 @@ async function metadata(input) {
   const end = await input.computeDuration(tracks);
   const duration = end - offset;
   if (!Number.isFinite(duration) || duration <= 0) throw new Error('動画の長さを取得できない。');
-  return { video, audio, info: { duration, offset, width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), hasAudio: !!audio } };
+  const stats = await video.computePacketStats(32).catch(() => null);
+  return { video, audio, info: { duration, offset, width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), hasAudio: !!audio, fps: stats?.averagePacketRate || 0 } };
 }
 
 self.onmessage = async ({ data }) => {
@@ -47,7 +48,7 @@ self.onmessage = async ({ data }) => {
     if (data.type !== 'convert') throw new Error('不明な処理。');
     const s = data.settings;
     if (!validRange(s.start, s.end, info.duration)) throw new Error('切り取り範囲が正しくない。');
-    const codec = videoCodec(s.format);
+    const codec = videoCodec(s.format, s.codec);
     if (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100)) throw new Error('ビットレートが正しくない。');
 
     // OPFS keeps large output out of the JS heap. If unavailable, use a buffer.
@@ -62,14 +63,24 @@ self.onmessage = async ({ data }) => {
       }
     }
     const target = writable ? new m.StreamTarget(writable, { chunked: true }) : new m.BufferTarget();
-    const mp4 = fileFormat(s.format) === 'mp4';
-    output = new m.Output({ format: mp4 ? new m.Mp4OutputFormat({ fastStart: false }) : new m.WebMOutputFormat(), target });
+    const format = fileFormat(s.format);
+    const outputFormats = {
+      mp4: () => new m.Mp4OutputFormat({ fastStart: false }),
+      m4v: () => new m.Mp4OutputFormat({ fastStart: false }),
+      mov: () => new m.MovOutputFormat({ fastStart: false }),
+      mkv: () => new m.MkvOutputFormat(),
+      webm: () => new m.WebMOutputFormat(),
+      ts: () => new m.MpegTsOutputFormat(),
+    };
+    const container = outputFormats[format]();
+    if (codec && !container.getSupportedVideoCodecs().includes(codec)) throw new Error('この形式では選択したコーデックを利用できない。');
+    output = new m.Output({ format: container, target });
     const trim = {};
     if (s.start > 0) trim.start = info.offset + s.start;
     if (s.end < info.duration) trim.end = info.offset + s.end;
     const compress = s.mode === 'compress';
-    const v = { codec };
-    const a = s.mute ? { discard: true } : { codec: mp4 ? 'aac' : 'opus' };
+    const v = codec ? { codec } : {};
+    const a = s.mute ? { discard: true } : {};
     if (compress) {
       Object.assign(v, dimensions(info.width, info.height, s.resolution), { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
       if (s.fps) v.frameRate = s.fps;
@@ -97,7 +108,7 @@ self.onmessage = async ({ data }) => {
     const encodeStart = performance.now();
     await conversion.execute();
     const metrics = { reused, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', codec };
-    const mime = mp4 ? 'video/mp4' : 'video/webm';
+    const mime = FORMATS[format].mime;
     if (tempFile) {
       const file = await tempFile.getFile();
       reply = { type: 'done', blob: file, tempName: data.tempName, mime, metrics };
