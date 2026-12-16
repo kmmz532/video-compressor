@@ -49,6 +49,7 @@
 <p id="source-info" class="muted file-info"></p>
 <div class="field-head"><h3>切り取り範囲</h3><button type="button" class="help-chip" data-help="help-trim" aria-label="切り取り範囲の説明">?</button><div id="help-trim" class="help-tooltip" popover="manual">タイムラインの左右のハンドルをドラッグして開始・終了位置を調整する。中央を操作すると再生位置を移動できる。秒数の直接入力や、ハンドル選択時の矢印キーにも対応する。</div></div>
 <div id="timeline" class="timeline">
+<div id="scrub-preview" class="scrub-preview" aria-hidden="true" hidden><canvas id="scrub-thumbnail" width="96" height="84"></canvas><span id="scrub-time"></span></div>
 <canvas id="thumbnails" width="768" height="84" aria-hidden="true"></canvas>
 <div class="timeline-shade" aria-hidden="true"><span id="selection"></span><i id="playhead"></i></div>
 <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="プレビュー再生位置">

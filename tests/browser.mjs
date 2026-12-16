@@ -101,7 +101,10 @@ try {
   await page.mouse.move(left.x+left.width/2,left.y+left.height/2);
   await page.mouse.down();
   await page.mouse.move(left.x+left.width/2+timeline.width*.25,left.y+left.height/2,{steps:5});
+  assert.ok(await page.locator('#scrub-preview').isVisible());
+  assert.equal(await page.locator('#preview').evaluate(v=>v.currentTime),0,'dragging must not seek the video');
   await page.mouse.up();
+  assert.equal(await page.locator('#scrub-preview').isVisible(),false);
   const start = Number(await page.locator('#start').inputValue());
   const duration = Number(await page.locator('#end').inputValue());
   assert.ok(Math.abs(start-duration*.25)<.05);

@@ -139,6 +139,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ type: 'progress', value: 0, disk: !!writable });
     const encodeStart = performance.now();
     await conversion.execute();
+    self.postMessage({type:'progress',value:1});
     const metrics = { reused, initMs: encodeStart-initStart, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', requestedCodec: s.codec, selectedCodec: codec ?? 'auto', audioCopyEligible, acceleration, engine:'native' };
     const mime = FORMATS[format].mime;
     if (tempFile) {

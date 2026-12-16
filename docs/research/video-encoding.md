@@ -36,3 +36,9 @@ Source-aware automatic quality now uses source bits/pixel/frame as a cheap rate-
 ### Observed diagnostic (run 49768532961)
 
 Headless Chromium, 640×360, 4 s, 0.5 Mbps, two trials: moving fixture VP8 mean 148.5 ms, VP9 256.65 ms (VP8 about 42% less encoding time, but 252458 vs 210486 output bytes); static fixture VP8 96.9 ms, VP9 96.45 ms (essentially equal), with VP9 substantially smaller. Explicit prefer-hardware VP8 failed on the runner. These observations justify an optional speed-first codec preference, not changing the default or promising device-independent speedups. Audio packet-copy eligibility is restricted to full-range automatic-rate jobs with a compatible codec and sampled audio rate at most 80% of its budget. Sampling is not a strict size guarantee. Do not use real-time frame-dropping encoder modes for offline compression.
+
+## Additional research direction
+
+- Jangda et al., [Not So Fast: Analyzing the Performance of WebAssembly vs. Native Code](https://www.usenix.org/conference/atc19/presentation/jangda), 2019: avoid extrapolating general-purpose WASM benchmarks to current codecs; retain WebCodecs and measure actual workloads.
+- Menon et al., [Green Video Complexity Analysis for Efficient Encoding in Adaptive Video Streaming](https://arxiv.org/abs/2304.12384), 2023: low-pass DCT and SIMD for complexity analysis. A low-resolution spatial gradient proxy on preexisting storyboard frames is a candidate diagnostic, not VCA. Widely spaced thumbnails cannot measure motion reliably. Compare with adjacent-frame samples, current bitrate-density baseline and optional trial encoding, including analysis latency and memory. Keep the default rate curve until matched-quality results justify a change.
+- See [interaction research](ui.md) for preview and progress work. No new codec runtime, learned model or trial encoding is introduced.

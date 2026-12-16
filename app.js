@@ -1,14 +1,16 @@
 import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion } from './assets/settings.js';
-import { renderThumbnails, bindTrimHandle, normalizeTrim, adjustTrimBoundary } from './assets/timeline.js';
+import { renderThumbnails, bindTrimHandle, normalizeTrim, adjustTrimBoundary, drawScrubThumbnail } from './assets/timeline.js';
 import { createWorkerClient } from './assets/worker-client.js';
 import { closeHelp } from './assets/help.js';
+import { progressSample, remainingSeconds } from './assets/progress.js';
 
 const $ = id => document.getElementById(id);
 const workerClient = createWorkerClient(() => new Worker(new URL('./assets/media-worker.js', import.meta.url), { type: 'module' }));
 let file, info, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'auto', requestedAudio = 128;
-let progressTimer, progressValue = null, progressStarted = 0;
+let progressTimer, progressState = null;
+let scrubbing = false, seekPointer = null;
 let lastResult = null;
 const nativeGroup = document.createElement('optgroup');
 nativeGroup.label = '通常形式';
@@ -77,20 +79,18 @@ function revealResult() {
 function updateProgressTime() {
   const now = performance.now();
   let text = '経過 ' + clock((now-started)/1000);
-  if (progressValue !== null && progressValue > .05 && progressValue < .99 && now-progressStarted >= 2000) {
-    const remaining = (now-progressStarted)/1000 * (1-progressValue)/progressValue;
-    if (Number.isFinite(remaining)) text += ' · 残り約 ' + clock(Math.ceil(remaining));
-  }
+  const remaining = remainingSeconds(progressState,now);
+  if (remaining !== null) text += ' · 残り約 ' + clock(remaining);
   $('progress-time').textContent = text;
 }
 
 function showProgress(value) {
   if (!Number.isFinite(value)) return;
-  if (progressValue === null) progressStarted = performance.now();
-  progressValue = Math.max(progressValue ?? 0, Math.min(1, Math.max(0,value)));
-  $('progress').value = progressValue;
-  $('progress-percent').textContent = Math.floor(progressValue*100) + '%';
-  $('progress-text').textContent = progressValue >= 1 ? '仕上げ中…' : '処理中…';
+  progressState = progressSample(progressState,value,performance.now());
+  $('progress').value = progressState.value;
+  $('progress-percent').textContent = Math.floor(progressState.value*100) + '%';
+  const label = progressState.value >= 1 ? '仕上げ中…' : '処理中…';
+  if ($('progress-text').textContent !== label) $('progress-text').textContent = label;
   updateProgressTime();
 }
 
@@ -179,11 +179,35 @@ function setRange(start, end) {
   update();
 }
 
-function moveTrim(side,value) {
+function moveTrim(side,value,commit=true) {
   if (!info || busy) return;
   const next = adjustTrimBoundary($('start').valueAsNumber,$('end').valueAsNumber,info.duration,side,value);
   setRange(next.start,next.end);
-  if ($('preview').readyState >= 1) seekPreview(next[side]);
+  previewAt(next[side],commit);
+}
+
+function endScrub() {
+  scrubbing = false;
+  seekPointer = null;
+  $('scrub-preview').hidden = true;
+}
+function previewAt(time,commit) {
+  if (!info || busy) return;
+  if (commit) {
+    endScrub();
+    if ($('preview').readyState >= 1) seekPreview(time);
+    return;
+  }
+  scrubbing = true;
+  const ratio = Math.min(1,Math.max(0,time/info.duration));
+  const bubble = $('scrub-preview');
+  bubble.style.left = 'clamp(64px,'+ratio*100+'%,calc(100% - 64px))';
+  $('scrub-time').textContent = time.toFixed(2)+' 秒';
+  const canvas = $('scrub-thumbnail');
+  canvas.hidden = $('thumbnails').dataset.ready !== 'true';
+  if (!canvas.hidden) drawScrubThumbnail($('thumbnails'),canvas,time,info.duration);
+  bubble.hidden = false;
+  paintPlayhead(time);
 }
 
 function stopThumbnails() {
@@ -200,6 +224,7 @@ function startThumbnails() {
     const task = new AbortController();
     thumbnailTask = task;
     renderThumbnails(file, $('thumbnails'), info.duration, task.signal)
+      .then(()=>{if(!task.signal.aborted && thumbnailTask===task) $('thumbnails').dataset.ready='true';})
       .catch(() => {})
       .finally(() => {
         if (!task.signal.aborted) thumbnailsReady = true;
@@ -208,9 +233,12 @@ function startThumbnails() {
   }, 450);
 }
 function updatePlayhead() {
-  if (!info) return;
+  if (!info || scrubbing) return;
   const time = Math.min(info.duration, $('preview').currentTime || 0);
   $('seek').value = time;
+  paintPlayhead(time);
+}
+function paintPlayhead(time) {
   $('playhead').style.left = `clamp(0px, ${100 * time / info.duration}%, calc(100% - 2px))`;
   $('timeline-time').textContent = clock(time);
 }
@@ -221,6 +249,8 @@ function clearSource() {
   requestedSeek = null;
   stopThumbnails();
   thumbnailsReady = false;
+  delete $('thumbnails').dataset.ready;
+  endScrub();
   $('thumbnails').getContext('2d').clearRect(0,0,$('thumbnails').width,$('thumbnails').height);
   stopWorker();
   releaseResult();
@@ -297,10 +327,17 @@ $('clear').onclick = () => { clearSource(); status(''); $('file').focus(); };
 $('preview').addEventListener('error', () => { $('preview-note').hidden = !sourceUrl; update(); });
 $('preview').addEventListener('loadedmetadata', update);
 $('preview').addEventListener('timeupdate', updatePlayhead);
+$('seek').addEventListener('pointerdown',event=>{
+  if (busy || $('seek').disabled || !event.isPrimary || event.button!==0) return;
+  seekPointer=event.pointerId;
+  $('preview').pause();
+  previewAt(+$('seek').value,false);
+});
 $('seek').addEventListener('input', () => {
-  if (!busy && $('preview').readyState >= 1) {
-    seekPreview(+$('seek').value);
-  }
+  if (!busy && $('preview').readyState >= 1) previewAt(+$('seek').value,seekPointer===null);
+});
+for (const name of ['pointerup','pointercancel']) window.addEventListener(name,event=>{
+  if (seekPointer===event.pointerId) previewAt(+$('seek').value,true);
 });
 $('reset-trim').onclick = () => setRange(0, info.duration);
 $('set-start').onclick = () => moveTrim('start',$('preview').currentTime);
@@ -309,7 +346,7 @@ for (const id of ['start','end']) $(id).addEventListener('input', update);
 for (const side of ['start','end']) {
   bindTrimHandle($('trim-'+side),$('timeline'),side,
     () => info && !busy ? {...normalizeTrim($('start').valueAsNumber,$('end').valueAsNumber,info.duration),duration:info.duration} : null,
-    value => moveTrim(side,value),
+    (value,commit) => moveTrim(side,value,commit),
     () => $('preview').pause());
 }
 function updateCodecs() {
@@ -351,6 +388,7 @@ $('settings').addEventListener('submit', event => {
   if (currentResult(s)) { revealResult(); return; }
   if (!assessConversion(s,info,file.size).valid) return;
   closeHelp();
+  endScrub();
   releaseResult();
   stopThumbnails();
   $('preview').pause();
@@ -359,8 +397,7 @@ $('settings').addEventListener('submit', event => {
   $('progress').removeAttribute('value');
   $('progress-text').textContent = '処理の準備中…';
   $('progress-percent').textContent = '';
-  progressValue = null;
-  progressStarted = 0;
+  progressState = null;
   started = performance.now();
   updateProgressTime();
   progressTimer = setInterval(updateProgressTime, 500);
