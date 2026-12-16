@@ -40,10 +40,20 @@ try {
       await image.decode();
       if (image.naturalWidth + 'x' + image.naturalHeight !== icon.sizes) throw new Error('Invalid icon: '+icon.src);
     }
+    const meta = selector => document.querySelector(selector)?.content;
+    const canonical = document.querySelector('link[rel="canonical"]').href;
+    const icon = document.querySelector('link[rel="icon"][type="image/png"]');
+    const expected = new URL(icon.getAttribute('href'),canonical).href;
+    if (meta('meta[name="twitter:card"]') !== 'summary' ||
+        meta('meta[property="og:image"]') !== expected ||
+        meta('meta[name="twitter:image"]') !== expected ||
+        meta('meta[property="og:image:width"]') !== '512' ||
+        meta('meta[property="og:image:height"]') !== '512' ||
+        document.querySelector('meta[property="og:image:alt"],meta[name="twitter:image:alt"]')) throw new Error('Invalid social icon metadata');
     const ogp = new Image();
-    ogp.src = './assets/ogp.png';
+    ogp.src = icon.href;
     await ogp.decode();
-    if (ogp.naturalWidth !== 1200 || ogp.naturalHeight !== 630) throw new Error('Invalid OGP');
+    if (ogp.naturalWidth !== 512 || ogp.naturalHeight !== 512) throw new Error('Invalid social icon');
     return manifest;
   });
   assert.equal(manifest.display,'standalone');
