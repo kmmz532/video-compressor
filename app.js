@@ -425,7 +425,7 @@ $('settings').addEventListener('submit', event => {
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
       showTargetResult(s,blob.size);
       $('result').hidden = false;
-      console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });
+      console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, format:s.format, quality, rateMode:s.rateMode, videoMbps:s.bitrate, audioKbps:s.audioBitrate, sourceAudioKbps:info.audioKbps, resolution:s.resolution, fps:s.fps, duration:s.end-s.start, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });
       status('');
     }
     tempName = null;
