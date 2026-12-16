@@ -1,7 +1,7 @@
 const PREFIX = 'video-compressor:' + self.registration.scope + ':';
-const SHELL = PREFIX + 'shell-v6';
+const SHELL = PREFIX + 'shell-v7';
 const MEDIA = PREFIX + 'media-1.66.7';
-const files = ['./','./index.html','./app.js','./assets/style.css','./assets/settings.js','./assets/timeline.js','./assets/media-worker.js','./assets/pwa.js','./assets/help.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-maskable.png','./manifest.webmanifest'];
+const files = ['./','./index.html','./app.js','./assets/style.css','./assets/settings.js','./assets/timeline.js','./assets/media-worker.js','./assets/compatibility.js','./assets/pwa.js','./assets/help.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-maskable.png','./manifest.webmanifest'];
 const urls = new Set(files.map(path => new URL(path,self.registration.scope).href));
 self.addEventListener('install', event => event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(files.map(path => new Request(new URL(path,self.registration.scope), {cache:'reload'}))))));
 self.addEventListener('activate', event => event.waitUntil((async () => {
@@ -17,7 +17,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(caches.open(SHELL).then(cache => cache.match('./index.html')).then(hit => hit || fetch(req)));
   } else if (urls.has(url.href)) {
     event.respondWith(caches.open(SHELL).then(cache => cache.match(req)).then(hit => hit || fetch(req)));
-  } else if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/mediabunny@1.66.7/+esm') {
+  } else if (url.origin === 'https://cdn.jsdelivr.net' && (url.pathname === '/npm/mediabunny@1.66.7/+esm' || ['/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.js','/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm'].includes(url.pathname))) {
     event.respondWith((async () => {
       const cache = await caches.open(MEDIA);
       const hit = await cache.match(req);

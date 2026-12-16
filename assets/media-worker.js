@@ -1,13 +1,14 @@
-import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput } from './settings.js';
 
 let libraryPromise;
 const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
 let active = false, session;
+const compatibility = () => import('./compatibility.js');
 
 async function openInput(m, file) {
   const input = new m.Input({ source: new m.BlobSource(file), formats: m.ALL_FORMATS.filter(format => format !== m.HLS) });
   try {
-    return { input, fileSize: file.size, ...await metadata(input) };
+    return { input, file, fileSize: file.size, ...await metadata(input) };
   } catch (error) {
     input.dispose();
     throw error;
@@ -32,13 +33,15 @@ self.onmessage = async ({ data }) => {
   active = true;
   let output, conversion, writable, tempRoot, tempFile, keepTemp = false, reply;
   try {
-    const m = await library();
     const reused = !!session && data.type === 'convert';
     if (data.type === 'inspect' || !session) {
-      session?.input.dispose();
+      session?.input?.dispose();
       session = undefined;
       if (!data.file) throw new Error('動画ファイルを再選択してほしい。');
-      session = await openInput(m, data.file);
+      if (compatibilityInput(data.file.name)) {
+        const info = await (await compatibility()).inspectCompatibility(data.file);
+        session = { file: data.file, fileSize: data.file.size, info };
+      } else session = await openInput(await library(), data.file);
     }
     const { input, video, audio, info, fileSize } = session;
     if (data.type === 'inspect') {
@@ -49,6 +52,15 @@ self.onmessage = async ({ data }) => {
     const s = data.settings;
     if (!validRange(s.start, s.end, info.duration)) throw new Error('切り取り範囲が正しくない。');
     const codec = videoCodec(s.format, s.codec);
+    if (info.compatibility || FORMATS[s.format].compatibility) {
+      const start = performance.now();
+      const engine = await compatibility();
+      const details = info.compatibility ? info : await engine.inspectCompatibility(session.file);
+      const result = await engine.convertCompatibility(session.file,details,s,value=>self.postMessage({type:'progress',value}));
+      reply = {type:'done',blob:result.blob,mime:FORMATS[s.format].mime,metrics:{reused,encodeMs:performance.now()-start,storage:'memory',codec:result.codec,engine:'compatibility'}};
+      return;
+    }
+    const m = await library();
     if (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100)) throw new Error('ビットレートが正しくない。');
 
     // OPFS keeps large output out of the JS heap. If unavailable, use a buffer.
@@ -71,6 +83,7 @@ self.onmessage = async ({ data }) => {
       mkv: () => new m.MkvOutputFormat(),
       webm: () => new m.WebMOutputFormat(),
       ts: () => new m.MpegTsOutputFormat(),
+      m2t: () => new m.MpegTsOutputFormat(),
     };
     const container = outputFormats[format]();
     if (codec && !container.getSupportedVideoCodecs().includes(codec)) throw new Error('この形式では選択したコーデックを利用できない。');
@@ -120,7 +133,7 @@ self.onmessage = async ({ data }) => {
     if (conversion) await conversion.cancel().catch(() => {});
     else if (output) await output.cancel().catch(() => {});
     if (writable) await writable.abort().catch(() => {});
-    session?.input.dispose();
+    session?.input?.dispose();
     session = undefined;
     reply = { type: 'error', message: error?.message || String(error) };
   } finally {

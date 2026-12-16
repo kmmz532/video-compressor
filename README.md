@@ -2,7 +2,7 @@
 
 ブラウザ内で動作する動画圧縮・切り取り・形式変換ツール。
 
-- MP4・M4V・MOV・MKV・WebM・TS出力（コーデックはブラウザ対応に依存）
+- MP4・M4V・MOV・MKV・WebM・TS・M2T出力、互換形式（AVI・FLV・WMV・ASF・MPG・MPEG・3GP・3G2・MTS・M2TS・OGV）
 - 5段階品質、時間範囲の指定、解像度、映像・音声ビットレート、フレームレート、音声削除
 - Web Worker + Mediabunny / WebCodecs。対応時は端末内のOPFSに出力し、メモリ使用量を抑える
 - サムネイル付きタイムライン、目標容量指定、元動画と結果のプレビュー、処理進捗、キャンセル、容量比較
@@ -17,7 +17,7 @@ npm test
 python3 -m http.server 8765
 ```
 
-ブラウザで http://localhost:8765 を開く。動画データは送信しないが、初回はバージョン固定のMediabunnyをCDNから取得する。
+ブラウザで http://localhost:8765 を開く。動画データは送信しないが、初回はバージョン固定のMediabunnyをCDNから取得する。互換形式のみFFmpeg.wasm coreを追加取得する（入力256 MiB、出力128 MiBの制限）。
 
 GitHub Pagesで静的配信できる。公開設定はリポジトリ側で行う。
 

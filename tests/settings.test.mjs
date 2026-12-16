@@ -55,7 +55,17 @@ test('quality, dimensions and frame rate drive automatic estimates', async () =>
   assert.equal(defaultFormat('video.MOV'),'mov');
   assert.equal(defaultFormat('video.m4v'),'m4v');
   assert.equal(defaultFormat('video.mkv'),'mkv');
-  assert.equal(defaultFormat('video.m2ts'),'ts');
-  assert.equal(defaultFormat('video.avi'),'mp4');
+  assert.equal(defaultFormat('video.m2ts'),'m2ts');
+  assert.equal(defaultFormat('video.avi'),'avi');
   assert.ok(estimatedOutputBytes(10,1,128) > estimateBytes(10,1,128));
+});
+
+test('legacy formats use compatibility codecs and preserve extensions', async () => {
+  const { FORMATS, availableCodecs, compatibilityInput, defaultFormat } = await import('../assets/settings.js');
+  assert.equal(FORMATS.avi.compatibility,true);
+  assert.equal(compatibilityInput('movie.WMV'),true);
+  assert.equal(compatibilityInput('movie.webm'),false);
+  assert.equal(defaultFormat('clip.flv'),'flv');
+  assert.equal(defaultFormat('clip.mts'),'mts');
+  assert.deepEqual(availableCodecs('webm',true),['vp9','vp8']);
 });

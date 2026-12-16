@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const browser = await chromium.launch();
+const dir = mkdtempSync(join(tmpdir(),'compat-'));
+try {
+  const page = await browser.newPage({acceptDownloads:true});
+  await page.goto('http://127.0.0.1:8765/');
+  await page.locator('#file').setInputFiles(process.argv[2]);
+  await page.waitForFunction(()=>!document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
+  assert.ok(await page.locator('#editor').isVisible(),await page.locator('#status').textContent());
+  assert.equal(await page.locator('#format').inputValue(),'avi');
+  for (const [format,expected] of [['avi','avi'],['mp4','mp4'],['flv','flv'],['wmv','asf']]) {
+    await page.locator('#format').selectOption(format);
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>!document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
+    assert.ok(await page.locator('#result').isVisible(),await page.locator('#status').textContent());
+    const pending = page.waitForEvent('download');
+    await page.locator('#download').click();
+    const path = join(dir,'output.'+format);
+    await (await pending).saveAs(path);
+    const p = JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',path],{encoding:'utf8'}));
+    assert.ok(p.format.format_name.includes(expected),p.format.format_name);
+    assert.ok(p.streams.some(s=>s.codec_type==='video'));
+    assert.ok(p.streams.some(s=>s.codec_type==='audio'));
+  }
+} finally {
+  await browser.close();
+  rmSync(dir,{recursive:true,force:true});
+}

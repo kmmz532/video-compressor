@@ -13,13 +13,25 @@ export const FORMATS = {
   mkv: { label: 'MKV', mime: 'video/x-matroska', codecs: ['avc','hevc','av1','vp9','vp8'] },
   webm: { label: 'WebM', mime: 'video/webm', codecs: ['vp9','vp8','av1'] },
   ts: { label: 'TS', mime: 'video/mp2t', codecs: ['avc','hevc'] },
+  m2t: { label: 'M2T', mime: 'video/mp2t', codecs: ['avc','hevc'] },
+  avi: { label: 'AVI', mime: 'video/x-msvideo', codecs: ['mpeg4','mjpeg'], compatibility: true },
+  flv: { label: 'FLV', mime: 'video/x-flv', codecs: ['avc','flv1'], compatibility: true },
+  wmv: { label: 'WMV', mime: 'video/x-ms-wmv', codecs: ['wmv2'], compatibility: true },
+  asf: { label: 'ASF', mime: 'video/x-ms-asf', codecs: ['wmv2'], compatibility: true },
+  mpg: { label: 'MPG', mime: 'video/mpeg', codecs: ['mpeg2video'], compatibility: true },
+  mpeg: { label: 'MPEG', mime: 'video/mpeg', codecs: ['mpeg2video'], compatibility: true },
+  '3gp': { label: '3GP', mime: 'video/3gpp', codecs: ['avc','mpeg4'], compatibility: true },
+  '3g2': { label: '3G2', mime: 'video/3gpp2', codecs: ['avc','mpeg4'], compatibility: true },
+  m2ts: { label: 'M2TS', mime: 'video/mp2t', codecs: ['avc'], compatibility: true },
+  mts: { label: 'MTS', mime: 'video/mp2t', codecs: ['avc'], compatibility: true },
+  ogv: { label: 'OGV', mime: 'video/ogg', codecs: ['theora'], compatibility: true },
 };
-export const CODEC_LABELS = { avc: 'H.264', hevc: 'H.265 / HEVC', av1: 'AV1', vp9: 'VP9', vp8: 'VP8（速度重視）' };
+export const CODEC_LABELS = { avc: 'H.264', hevc: 'H.265 / HEVC', av1: 'AV1', vp9: 'VP9', vp8: 'VP8（速度重視）', mpeg4: 'MPEG-4 Part 2', mjpeg: 'Motion JPEG', flv1: 'Sorenson Spark', wmv2: 'WMV 8', mpeg2video: 'MPEG-2', theora: 'Theora' };
 
 export function defaultFormat(name, mime = '') {
   const ext = name.split('.').pop()?.toLowerCase();
   if (name.includes('.') && Object.hasOwn(FORMATS, ext)) return ext;
-  if (['mts','m2ts','m2t'].includes(ext)) return 'ts';
+  if (ext === 'qt') return 'mov';
   const type = mime.split(';')[0].toLowerCase();
   return Object.keys(FORMATS).find(key => FORMATS[key].mime === type) || 'mp4';
 }
@@ -96,4 +108,14 @@ export function preferMemory(sourceBytes, settings, hasAudio) {
   return settings.mode === 'compress' && sourceBytes <= limit &&
     estimateBytes(settings.end - settings.start, settings.bitrate,
       settings.mute || !hasAudio ? 0 : settings.audioBitrate) <= limit;
+}
+
+export const COMPAT_LIMIT = 256 * 1024 ** 2;
+export const COMPAT_OUTPUT_LIMIT = 128 * 1024 ** 2;
+export function compatibilityInput(name) {
+  return /\.(avi|flv|f4v|wmv|asf|mpg|mpeg|mpe|vob|ogv|rm|rmvb|dv|mxf)$/i.test(name);
+}
+const COMPAT_CODECS = new Set(['avc','vp8','vp9','mpeg4','mjpeg','flv1','wmv2','mpeg2video','theora']);
+export function availableCodecs(format, compatibility = false) {
+  return FORMATS[format].codecs.filter(codec => !compatibility || COMPAT_CODECS.has(codec));
 }

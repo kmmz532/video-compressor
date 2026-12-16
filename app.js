@@ -1,10 +1,16 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, automaticBitrate, estimatedOutputBytes } from './assets/settings.js';
+import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, automaticBitrate, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'normal';
+const nativeGroup = document.createElement('optgroup');
+nativeGroup.label = '通常形式';
+const compatGroup = document.createElement('optgroup');
+compatGroup.label = '互換形式';
+for (const [id,format] of Object.entries(FORMATS)) (format.compatibility?compatGroup:nativeGroup).append(new Option(format.label,id));
+$('format').append(nativeGroup,compatGroup);
 const trimIds = ['start','end','start-slider','end-slider','set-start','set-end','reset-trim','clear','seek'];
 const removeTemp = async name => {
   if (!name || !navigator.storage?.getDirectory) return;
@@ -88,6 +94,11 @@ function update() {
   } else $('selection').style.width = '0';
   const bytes = valid && s.mode === 'compress' && Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
     ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null;
+  const compat = info.compatibility || FORMATS[s.format].compatibility;
+  const oversized = compat && (file.size > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));
+  $('compat-note').hidden = !compat;
+  $('compat-note').textContent = oversized ? '互換処理の容量上限を超えている' : '互換処理 · 通常より時間がかかる場合がある';
+  if (oversized) $('run').disabled = true;
   $('estimate').textContent = !valid ? '範囲を確認'
     : s.mode !== 'compress' ? '再圧縮の有無により変動'
     : bytes === null ? '指定容量が対応範囲外'
@@ -184,6 +195,7 @@ function openFile(selected) {
     $('mute').checked = false;
     $('mode').value = 'compress';
     $('format').value = defaultFormat(file.name, file.type);
+    $('codec').value = 'auto';
     updateCodecs();
     const ext = file.name.split('.').pop().toLowerCase();
     $('format-note').hidden = ext === $('format').value || !file.name.includes('.');
@@ -217,8 +229,6 @@ $('seek').addEventListener('input', () => {
     seekPreview(+$('seek').value);
   }
 });
-$('rate-mode').addEventListener('change', update);
-$('target-size').addEventListener('input', update);
 $('reset-trim').onclick = () => setRange(0, info.duration);
 $('set-start').onclick = () => setRange(Math.min($('preview').currentTime, Math.max(0, +$('end').value - .001)), +$('end').value);
 $('set-end').onclick = () => setRange(+$('start').value, Math.min(info.duration, Math.max(+$('start').value + .001, $('preview').currentTime)));
@@ -231,8 +241,9 @@ for (const id of ['start','end']) $(id+'-slider').addEventListener('input', () =
 });
 function updateCodecs() {
   const old = $('codec').value;
-  $('codec').replaceChildren(new Option('自動','auto'), ...FORMATS[$('format').value].codecs.map(codec => new Option(CODEC_LABELS[codec], codec)));
-  if (FORMATS[$('format').value].codecs.includes(old)) $('codec').value = old;
+  const codecs = availableCodecs($('format').value, info?.compatibility || FORMATS[$('format').value].compatibility);
+  $('codec').replaceChildren(new Option('自動','auto'), ...codecs.map(codec => new Option(CODEC_LABELS[codec], codec)));
+  if (codecs.includes(old)) $('codec').value = old;
 }
 function applyPreset(name) {
   const preset = PRESETS[name];
@@ -240,6 +251,7 @@ function applyPreset(name) {
   quality = name;
   $('preset').value = name;
   $('rate-mode').value = 'auto';
+  $('codec').value = 'auto';
   $('resolution').value = preset.resolution;
   $('fps').value = preset.fps && info?.fps > 0 && info.fps <= preset.fps ? 0 : preset.fps;
   $('audio-bitrate').value = preset.audioBitrate;
