@@ -1,6 +1,11 @@
 const install = document.getElementById('install-app');
 const update = document.getElementById('update-app');
 let promptEvent;
+const settingsDialog = document.getElementById('storage-dialog');
+const settingsButton = document.getElementById('storage-app');
+const settingsClose = document.getElementById('storage-close');
+settingsButton.addEventListener('click',()=>{if(!settingsDialog.open)settingsDialog.showModal();});
+settingsClose.addEventListener('click',()=>{if(!settingsClose.disabled)settingsDialog.close();});
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   promptEvent = event;
@@ -89,15 +94,9 @@ function configureStorage(reg) {
     });
     return pending;
   }
-  button.hidden = false;
   void refresh();
-  button.addEventListener('click', () => {
-    if (dialog.open) return;
-    dialog.showModal();
-    if (!changing) void refresh();
-  });
+  button.addEventListener('click', () => { if (!changing) void refresh(); });
   const close = document.getElementById('storage-close');
-  close.addEventListener('click', () => { if (!changing) dialog.close(); });
   dialog.addEventListener('cancel',event=>{if(changing) event.preventDefault();});
   cancel.addEventListener('click',()=>download?.abort());
 
