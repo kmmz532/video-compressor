@@ -98,6 +98,16 @@ try {
   await page.locator('#advanced summary').click();
   assert.equal(await page.locator('#resolution').isVisible(),true);
   assert.equal(await page.locator('#resolution').isDisabled(),true);
+  assert.equal(await page.locator('.help-chip').count(),6);
+  const chipStyle = await page.locator('[data-help="help-quality"]').evaluate(el=>({
+    width:getComputedStyle(el,'::before').width,
+    height:getComputedStyle(el,'::before').height,
+    color:getComputedStyle(el).color,
+    muted:getComputedStyle(document.querySelector('.muted')).color
+  }));
+  assert.equal(chipStyle.width,'16px');
+  assert.equal(chipStyle.height,'16px');
+  assert.equal(chipStyle.color,chipStyle.muted);
   await page.locator('[data-help="help-quality"]').hover();
   await page.locator('#help-quality').waitFor({state:'visible'});
   await page.keyboard.press('Escape');
@@ -206,8 +216,8 @@ try {
   await page.locator('#end').fill('1.25');
   await page.locator('#rate-mode').selectOption('bitrate');
   await page.locator('#bitrate').fill('0.3');
-  const help = page.locator('[data-help="help-size"]');
-  const tip = page.locator('#help-size');
+  const help = page.locator('[data-help="help-estimate"]');
+  const tip = page.locator('#help-estimate');
   await help.hover();
   await tip.waitFor({state:'visible'});
   const triggerBox = await help.boundingBox(), tipBox = await tip.boundingBox();
