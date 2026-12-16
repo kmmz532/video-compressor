@@ -1,9 +1,9 @@
-import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock } from './assets/settings.js';
+import { PRESETS, validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
 
 const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
-let generation = 0, busy = false, thumbnailTask;
+let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false;
 const trimIds = ['start','end','start-slider','end-slider','set-start','set-end','reset-trim','clear','seek'];
 const removeTemp = async name => {
@@ -92,17 +92,25 @@ function setRange(start, end) {
 }
 
 function stopThumbnails() {
+  clearTimeout(thumbnailTimer);
+  thumbnailTimer = null;
   thumbnailTask?.abort();
   thumbnailTask = null;
 }
 function startThumbnails() {
-  if (!file || !info || busy || thumbnailsReady || thumbnailTask) return;
-  const task = new AbortController();
-  thumbnailTask = task;
-  renderThumbnails(file, $('thumbnails'), info.duration, task.signal)
-    .then(() => { if (!task.signal.aborted) thumbnailsReady = true; })
-    .catch(() => {})
-    .finally(() => { if (thumbnailTask === task) thumbnailTask = null; });
+  if (!file || !info || busy || thumbnailsReady || thumbnailTask || thumbnailTimer) return;
+  thumbnailTimer = setTimeout(() => {
+    thumbnailTimer = null;
+    if (!file || !info || busy || thumbnailTask) return;
+    const task = new AbortController();
+    thumbnailTask = task;
+    renderThumbnails(file, $('thumbnails'), info.duration, task.signal)
+      .catch(() => {})
+      .finally(() => {
+        if (!task.signal.aborted) thumbnailsReady = true;
+        if (thumbnailTask === task) thumbnailTask = null;
+      });
+  }, 450);
 }
 function updatePlayhead() {
   if (!info) return;
@@ -112,6 +120,9 @@ function updatePlayhead() {
   $('timeline-time').textContent = clock(time);
 }
 function clearSource() {
+  cancelAnimationFrame(seekFrame);
+  seekFrame = null;
+  requestedSeek = null;
   stopThumbnails();
   thumbnailsReady = false;
   $('thumbnails').getContext('2d').clearRect(0,0,$('thumbnails').width,$('thumbnails').height);
@@ -129,12 +140,23 @@ function clearSource() {
 }
 
 function launch(data, handler) {
-  stopWorker();
-  const id = generation;
-  worker = new Worker(new URL('./assets/media-worker.js', import.meta.url), { type: 'module' });
+  if (!worker) {
+    worker = new Worker(new URL('./assets/media-worker.js', import.meta.url), { type: 'module' });
+    data.file = file;
+  }
+  const id = ++generation;
   worker.onmessage = e => { if (id === generation) handler(e.data); };
   worker.onerror = () => { if (id === generation) handler({ type: 'error', message: '動画処理を開始できない。ネット接続またはブラウザの対応状況を確認してほしい。' }); };
   worker.postMessage(data);
+}
+
+function seekPreview(time) {
+  requestedSeek = time;
+  if (seekFrame != null) return;
+  seekFrame = requestAnimationFrame(() => {
+    seekFrame = null;
+    if (!busy && $('preview').readyState >= 1) $('preview').currentTime = requestedSeek;
+  });
 }
 
 function openFile(selected) {
@@ -147,7 +169,6 @@ function openFile(selected) {
       stopWorker(); status(message.message, true); return;
     }
     if (message.type !== 'metadata') return;
-    stopWorker();
     info = message.info;
     $('source-info').textContent = file.name + ' · ' + formatBytes(file.size) + ' · ' + info.width + ' × ' + info.height + ' · ' + info.duration.toFixed(2) + ' 秒';
     for (const id of ['start','end','start-slider','end-slider']) $(id).max = info.duration;
@@ -176,8 +197,7 @@ $('preview').addEventListener('loadedmetadata', update);
 $('preview').addEventListener('timeupdate', updatePlayhead);
 $('seek').addEventListener('input', () => {
   if (!busy && $('preview').readyState >= 1) {
-    $('preview').currentTime = +$('seek').value;
-    updatePlayhead();
+    seekPreview(+$('seek').value);
   }
 });
 $('rate-mode').addEventListener('change', update);
@@ -190,7 +210,7 @@ for (const id of ['start','end']) $(id+'-slider').addEventListener('input', () =
   const start = id === 'start' ? Math.min(+$(id+'-slider').value, Math.max(0, +$('end').value - .001)) : +$('start').value;
   const end = id === 'end' ? Math.max(+$(id+'-slider').value, Math.min(info.duration, +$('start').value + .001)) : +$('end').value;
   setRange(start,end);
-  if ($('preview').readyState >= 1) $('preview').currentTime = id === 'start' ? start : end;
+  if ($('preview').readyState >= 1) seekPreview(id === 'start' ? start : end);
 });
 $('preset').addEventListener('change', () => {
   const preset = PRESETS[$('preset').value];
@@ -215,16 +235,16 @@ $('settings').addEventListener('submit', event => {
   $('progress').removeAttribute('value');
   $('progress-text').textContent = '処理の準備中…';
   started = performance.now();
-  tempName = 'video-compressor-' + crypto.randomUUID() + '.' + s.format;
-  launch({ type: 'convert', file, settings: s, tempName }, message => {
+  tempName = 'video-compressor-' + crypto.randomUUID() + '.' + fileFormat(s.format);
+  launch({ type: 'convert', settings: s, tempName }, message => {
     if (message.type === 'progress') {
       $('progress').value = message.value;
       $('progress-text').textContent = Math.floor(message.value * 100) + '% · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒経過';
       return;
     }
     if (message.type !== 'error' && message.type !== 'done') return;
-    stopWorker();
     if (message.type === 'error') {
+      stopWorker();
       void removeTemp(tempName);
       status(message.message, true);
     } else {
@@ -232,7 +252,7 @@ $('settings').addEventListener('submit', event => {
       resultTemp = message.tempName;
       resultUrl = URL.createObjectURL(blob);
       $('download').href = resultUrl;
-      $('download').download = outputName(file.name,s.format,s.mode);
+      $('download').download = outputName(file.name,fileFormat(s.format),s.mode);
       $('output-preview').src = resultUrl;
       const reduction = (1 - blob.size / file.size) * 100;
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
@@ -242,6 +262,7 @@ $('settings').addEventListener('submit', event => {
         $('target-result').textContent = '目標: ' + formatBytes(targetBytes) + (blob.size <= targetBytes ? ' · 目標以内' : ' · ' + formatBytes(blob.size-targetBytes) + ' 超過');
       }
       $('result').hidden = false;
+      console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, outputBytes: blob.size });
       status('処理が完了した。');
     }
     tempName = null;

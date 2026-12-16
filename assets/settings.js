@@ -42,3 +42,22 @@ export function clock(seconds) {
   const n = Math.floor(seconds), minutes = Math.floor(n / 60), tail = String(n % 60).padStart(2, '0');
   return minutes < 60 ? minutes + ':' + tail : Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') + ':' + tail;
 }
+
+export function videoCodec(format) {
+  if (format === 'mp4') return 'avc';
+  if (format === 'webm-vp8') return 'vp8';
+  if (format === 'webm') return 'vp9';
+  throw new Error('出力形式が正しくない。');
+}
+
+export function fileFormat(format) {
+  return format === 'mp4' ? 'mp4' : 'webm';
+}
+
+// Avoid disk setup for small jobs; keep large/uncertain jobs streaming.
+export function preferMemory(sourceBytes, settings, hasAudio) {
+  const limit = 8 * 1024 ** 2;
+  return settings.mode === 'compress' && sourceBytes <= limit &&
+    estimateBytes(settings.end - settings.start, settings.bitrate,
+      settings.mute || !hasAudio ? 0 : settings.audioBitrate) <= limit;
+}

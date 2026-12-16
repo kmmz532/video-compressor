@@ -1,7 +1,18 @@
-import { dimensions, validRange } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat } from './settings.js';
 
-const library = () => import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
-let active = false;
+let libraryPromise;
+const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
+let active = false, session;
+
+async function openInput(m, file) {
+  const input = new m.Input({ source: new m.BlobSource(file), formats: [m.MP4, m.QTFF, m.MATROSKA, m.WEBM, m.MPEG_TS, m.OGG] });
+  try {
+    return { input, fileSize: file.size, ...await metadata(input) };
+  } catch (error) {
+    input.dispose();
+    throw error;
+  }
+}
 
 async function metadata(input) {
   const video = await input.getPrimaryVideoTrack();
@@ -18,22 +29,29 @@ async function metadata(input) {
 self.onmessage = async ({ data }) => {
   if (active) return;
   active = true;
-  let input, output, conversion, writable, tempRoot, tempFile, keepTemp = false;
+  let output, conversion, writable, tempRoot, tempFile, keepTemp = false, reply;
   try {
     const m = await library();
-    input = new m.Input({ source: new m.BlobSource(data.file), formats: [m.MP4, m.QTFF, m.MATROSKA, m.WEBM, m.MPEG_TS, m.OGG] });
-    const { video, audio, info } = await metadata(input);
+    const reused = !!session && data.type === 'convert';
+    if (data.type === 'inspect' || !session) {
+      session?.input.dispose();
+      session = undefined;
+      if (!data.file) throw new Error('動画ファイルを再選択してほしい。');
+      session = await openInput(m, data.file);
+    }
+    const { input, video, audio, info, fileSize } = session;
     if (data.type === 'inspect') {
-      self.postMessage({ type: 'metadata', info });
+      reply = { type: 'metadata', info };
       return;
     }
+    if (data.type !== 'convert') throw new Error('不明な処理。');
     const s = data.settings;
     if (!validRange(s.start, s.end, info.duration)) throw new Error('切り取り範囲が正しくない。');
-    if (!['mp4','webm'].includes(s.format)) throw new Error('出力形式が正しくない。');
+    const codec = videoCodec(s.format);
     if (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100)) throw new Error('ビットレートが正しくない。');
 
     // OPFS keeps large output out of the JS heap. If unavailable, use a buffer.
-    if (data.tempName && navigator.storage?.getDirectory) {
+    if (!preferMemory(fileSize, s, !!audio) && data.tempName && navigator.storage?.getDirectory) {
       try {
         tempRoot = await navigator.storage.getDirectory();
         tempFile = await tempRoot.getFileHandle(data.tempName, { create: true });
@@ -44,13 +62,13 @@ self.onmessage = async ({ data }) => {
       }
     }
     const target = writable ? new m.StreamTarget(writable, { chunked: true }) : new m.BufferTarget();
-    const mp4 = s.format === 'mp4';
+    const mp4 = fileFormat(s.format) === 'mp4';
     output = new m.Output({ format: mp4 ? new m.Mp4OutputFormat({ fastStart: false }) : new m.WebMOutputFormat(), target });
     const trim = {};
     if (s.start > 0) trim.start = info.offset + s.start;
     if (s.end < info.duration) trim.end = info.offset + s.end;
     const compress = s.mode === 'compress';
-    const v = { codec: mp4 ? 'avc' : 'vp9' };
+    const v = { codec };
     const a = s.mute ? { discard: true } : { codec: mp4 ? 'aac' : 'opus' };
     if (compress) {
       Object.assign(v, dimensions(info.width, info.height, s.resolution), { bitrate: Math.round(s.bitrate * 1e6), forceTranscode: true });
@@ -76,23 +94,27 @@ self.onmessage = async ({ data }) => {
       }
     };
     self.postMessage({ type: 'progress', value: 0, disk: !!writable });
+    const encodeStart = performance.now();
     await conversion.execute();
+    const metrics = { reused, encodeMs: performance.now() - encodeStart, storage: writable ? 'disk' : 'memory', codec };
     const mime = mp4 ? 'video/mp4' : 'video/webm';
     if (tempFile) {
       const file = await tempFile.getFile();
-      self.postMessage({ type: 'done', blob: file, tempName: data.tempName, mime });
+      reply = { type: 'done', blob: file, tempName: data.tempName, mime, metrics };
       keepTemp = true;
     } else {
-      self.postMessage({ type: 'done', blob: new Blob([target.buffer], { type: mime }), mime });
+      reply = { type: 'done', blob: new Blob([target.buffer], { type: mime }), mime, metrics };
     }
   } catch (error) {
-    if (conversion && conversion.state !== 'done') await conversion.cancel().catch(() => {});
+    if (conversion) await conversion.cancel().catch(() => {});
     else if (output) await output.cancel().catch(() => {});
     if (writable) await writable.abort().catch(() => {});
-    self.postMessage({ type: 'error', message: error?.message || String(error) });
+    session?.input.dispose();
+    session = undefined;
+    reply = { type: 'error', message: error?.message || String(error) };
   } finally {
-    input?.dispose();
     if (tempRoot && !keepTemp) await tempRoot.removeEntry(data.tempName).catch(() => {});
     active = false;
+    if (reply) self.postMessage(reply);
   }
 };

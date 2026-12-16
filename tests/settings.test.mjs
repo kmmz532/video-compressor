@@ -27,3 +27,17 @@ test('size budgets account for audio and container overhead', () => {
   assert.ok(Number.isNaN(targetBitrate(10,0,128)));
   assert.equal(clock(3661),'1:01:01');
 });
+
+test('fast codec and output storage policy', async () => {
+  const { videoCodec, fileFormat, preferMemory } = await import('../assets/settings.js');
+  assert.equal(videoCodec('webm-vp8'), 'vp8');
+  assert.equal(fileFormat('webm-vp8'), 'webm');
+  assert.equal(videoCodec('webm'), 'vp9');
+  assert.equal(videoCodec('mp4'), 'avc');
+  assert.throws(() => videoCodec('bad'));
+  const s = {mode:'compress',start:0,end:2,bitrate:1,audioBitrate:128,mute:false};
+  assert.equal(preferMemory(1e6,s,true),true);
+  assert.equal(preferMemory(20e6,s,true),false);
+  assert.equal(preferMemory(1e6,{...s,end:100},true),false);
+  assert.equal(preferMemory(1e6,{...s,mode:'trim'},true),false);
+});

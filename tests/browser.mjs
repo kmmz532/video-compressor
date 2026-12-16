@@ -10,6 +10,16 @@ const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ acceptDownloads: true });
   page.on('pageerror', error => console.error(error));
+  await page.addInitScript(() => {
+    window.workerStarts = 0;
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(...args) { super(...args); window.workerStarts++; }
+    };
+  });
+  page.on('console', async message => {
+    if (message.text().startsWith('Video conversion metrics')) console.log(await Promise.all(message.args().map(arg=>arg.jsonValue())));
+  });
   await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -73,6 +83,7 @@ try {
   assert.ok(Math.abs(Number(probe.format.duration) - 1) < .2, probe.format.duration);
   assert.ok(probe.streams.some(t => t.codec_type === 'video' && t.codec_name === 'vp9' && t.width === 320 && t.height === 240));
   assert.ok(probe.streams.some(t => t.codec_type === 'audio' && t.codec_name === 'opus'));
+  assert.equal(await page.evaluate(()=>window.workerStarts),1,'inspection and first conversion reuse the worker');
   await page.locator('#mode').selectOption('trim');
   await page.locator('#reset-trim').click();
   await page.locator('#mute').check();
@@ -86,6 +97,18 @@ try {
   const tracks = JSON.parse(execFileSync('ffprobe', ['-v','error','-show_streams','-of','json',muted], {encoding:'utf8'})).streams;
   assert.ok(tracks.some(t => t.codec_type === 'video'));
   assert.ok(!tracks.some(t => t.codec_type === 'audio'));
+  assert.equal(await page.evaluate(()=>window.workerStarts),1,'repeat conversion reuses the input worker');
+  await page.locator('#mode').selectOption('compress');
+  await page.locator('#format').selectOption('webm-vp8');
+  await page.locator('#run').click();
+  await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, {timeout:90000});
+  assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());
+  const fastDownload = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const fast = join(dir,'fast.webm');
+  await (await fastDownload).saveAs(fast);
+  assert.equal(JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=codec_name','-of','json',fast],{encoding:'utf8'})).streams[0].codec_name,'vp8');
+  assert.equal(await page.evaluate(()=>window.workerStarts),1);
   await page.context().setOffline(true);
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#file').setInputFiles(process.argv[2]);
