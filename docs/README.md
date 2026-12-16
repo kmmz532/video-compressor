@@ -1,19 +1,11 @@
-# 開発資料
+# Architecture and verification
 
-必要な資料だけ参照する。過去の決定・実装・研究は再評価可能であり、現行の要求と根拠を優先する。
+Static HTML/CSS and ES modules. The main thread handles local file selection, object URL previews, range and settings validation, progress and downloads. A dedicated module worker performs inspection and conversion using Mediabunny 1.66.7 (MPL-2.0, https://mediabunny.dev/). The CDN dependency is loaded only after file selection. No input media is uploaded.
 
-| 目的 | 参照先 |
-| --- | --- |
-| AI向けの共通指示 | [AGENTS.md](../AGENTS.md) |
-| 現行製品の要件・設計・制約 | [製品仕様](product.md) |
-| 利用・起動・テスト手順 | [README](../README.md) |
-| 独立・公開・設定手順 | [デプロイ](deployment.md) |
-| 現在地・再開方法 | [HANDOFF](HANDOFF.md) |
-| プロジェクトの方針 | [開発原則](principles.md) |
-| 長期的に再利用する方法・技術 | [ナレッジ](knowledge/README.md) |
-| 文献と研究知見 | [研究](research/README.md) |
-| 採否・例外 | [設計判断](decisions/README.md) |
-| 検証・実測 | [実験](experiments/README.md) |
-| 素材の帰属 | [素材管理](assets.md) |
+Compression explicitly re-encodes selected tracks. Trim mode asks Mediabunny to copy packets when possible with zero boundary/shift tolerance; otherwise it re-encodes. Resolution presets bound long/short edges without upscaling. MP4 uses fastStart=false to avoid accumulating all samples for fast-start layout. BlobSource reads on demand; OPFS StreamTarget writes incrementally when available, otherwise BufferTarget holds the output in memory. Progress updates are throttled. Terminating a worker stops the active task; temporary files are removed best-effort.
 
-過去の製品固有の資料は保存ブランチとGit履歴を参照する。不要な文書は統合・廃止し、同じ情報を繰り返さない。
+## Validation
+
+Run npm test for pure settings and node syntax checks. Browser acceptance: use small H.264/AAC and VP9/Opus samples, verify output playback, track presence, duration, dimensions, cancellation, repeated jobs, unsupported codecs, and OPFS vs buffer paths. Compare elapsed time, output size, and memory on the same device with identical input/settings before making performance claims. Browser and performance verification still required.
+
+Previous product code is retained in archive-repodesk.
