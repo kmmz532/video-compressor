@@ -1,9 +1,12 @@
-import { validRange, estimateBytes, formatBytes, outputName, targetBitrate, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, COMPAT_LIMIT, COMPAT_OUTPUT_LIMIT, automaticRates, conversionKey, calibratedEstimate, qualityPreset } from './assets/settings.js';
+import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion } from './assets/settings.js';
 import { renderThumbnails } from './assets/timeline.js';
+import { createWorkerClient } from './assets/worker-client.js';
+import { closeHelp } from './assets/help.js';
 
 const $ = id => document.getElementById(id);
-let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
-let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
+const workerClient = createWorkerClient(() => new Worker(new URL('./assets/media-worker.js', import.meta.url), { type: 'module' }));
+let file, info, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
+let busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'auto', requestedAudio = 128;
 let progressTimer, progressValue = null, progressStarted = 0;
 let lastResult = null;
@@ -24,11 +27,7 @@ function status(message, error = false) {
   $('status').classList.toggle('error', error);
 }
 
-function stopWorker() {
-  generation++;
-  worker?.terminate();
-  worker = null;
-}
+const stopWorker = workerClient.stop;
 
 function releaseResult() {
   $('output-preview').removeAttribute('src');
@@ -98,16 +97,17 @@ function showProgress(value) {
 function settings() {
   const start = $('start').valueAsNumber, end = $('end').valueAsNumber;
   const target = $('rate-mode').value === 'size' ? $('target-size').valueAsNumber : null;
-  const hasAudio = info?.hasAudio && !$('mute').checked;
-  const auto = $('rate-mode').value === 'auto' && info;
-  const rates = auto ? automaticRates(info, file.size, +$('resolution').value, +$('fps').value, qualityPreset(quality, info, file.size).factor, hasAudio ? requestedAudio : 0) : null;
-  const audioBitrate = rates && hasAudio ? rates.audioBitrate : +$('audio-bitrate').value;
-  const bitrate = rates ? rates.bitrate : target !== null ? targetBitrate(target, end-start, hasAudio ? audioBitrate : 0) : $('bitrate').valueAsNumber;
+  const resolution = +$('resolution').value, fps = +$('fps').value;
+  const { bitrate, audioBitrate } = resolveRates(info, file.size, {
+    start, end, resolution, fps, target, quality,
+    rateMode: $('rate-mode').value, bitrate: $('bitrate').valueAsNumber,
+    audioBitrate: +$('audio-bitrate').value, requestedAudio, mute: $('mute').checked,
+  });
   return {
     start, end,
     mode: $('mode').value, format: $('format').value, codec: $('codec').value,
     acceleration: $('acceleration').value,
-    resolution: +$('resolution').value, fps: +$('fps').value,
+    resolution, fps,
     bitrate, audioBitrate, target,
     mute: $('mute').checked, strip: $('strip').checked,
   };
@@ -116,7 +116,7 @@ function settings() {
 function update() {
   if (!info) return;
   const s = settings();
-  const valid = validRange(s.start, s.end, info.duration);
+  const { validRange: valid, bytes, compatibility: compat, oversized, valid: canRun } = assessConversion(s, info, file.size);
   $('compression').hidden = s.mode !== 'compress';
   for (const el of $('compression').querySelectorAll('input,select')) el.disabled = s.mode !== 'compress' || busy;
   const targetMode = $('rate-mode').value === 'size';
@@ -137,33 +137,28 @@ function update() {
   $('audio-setting').hidden = s.mute || !info.hasAudio;
   $('audio-bitrate').disabled = busy || s.mode !== 'compress' || s.mute || !info.hasAudio;
   $('set-start').disabled = $('set-end').disabled = busy || $('preview').readyState < 1;
-  $('run').disabled = busy || !valid || (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100));
+  $('run').disabled = busy || !canRun;
   updateActionLabel();
   $('clip-info').textContent = valid ? '切り取り後: ' + (s.end - s.start).toFixed(2) + ' 秒' : '開始・終了時刻を確認してほしい。';
   if (valid) {
     $('selection').style.left = (100 * s.start / info.duration) + '%';
     $('selection').style.width = (100 * (s.end - s.start) / info.duration) + '%';
   } else $('selection').style.width = '0';
-  const bytes = valid && s.mode === 'compress' && Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
-    ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null;
-  const compat = info.compatibility || FORMATS[s.format].compatibility;
-  $('acceleration-setting').hidden = !!compat;
-  $('acceleration').disabled = busy || !!compat;
-  const oversized = compat && (file.size > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));
+  $('acceleration-setting').hidden = compat;
+  $('acceleration').disabled = busy || compat;
   $('compat-note').hidden = !compat;
   $('compat-note').textContent = oversized ? '互換処理の容量上限を超えている' : '互換処理 · 通常より時間がかかる場合がある';
-  if (oversized) $('run').disabled = true;
   const same = currentResult(s);
   $('result-heading').textContent = same ? '処理結果' : '前回の処理結果';
-  const prediction = bytes === null ? null : calibratedEstimate(bytes,conversionKey(s),lastResult);
-  const displayBytes = same ? lastResult.bytes : prediction?.bytes;
-  const measured = same || prediction?.measured;
+  const displayBytes = same ? lastResult.bytes : bytes;
+  const measured = same;
+  if (same) showTargetResult(s, lastResult.bytes);
   $('estimate-label').textContent = measured ? '処理後の容量' : '推定容量';
   $('estimate').textContent = !valid ? '範囲を確認'
     : displayBytes != null ? formatBytes(file.size) + ' → ' + (measured ? '' : '約 ') + formatBytes(displayBytes) + '（' + Math.abs(Math.round((1-displayBytes/file.size)*100)) + '% ' + (displayBytes <= file.size ? '削減' : '増加') + '）' + (targetMode && !measured ? ' · ' + s.bitrate.toFixed(2) + ' Mbps' : '')
     : s.mode !== 'compress' ? '再圧縮の有無により変動'
     : auto ? 'これ以上の圧縮は困難' : '指定容量が対応範囲外';
-  if(same && !busy) $('run').disabled = false;
+  if(same && !busy && valid) $('run').disabled = false;
 }
 
 function setRange(start, end) {
@@ -201,6 +196,7 @@ function updatePlayhead() {
   $('timeline-time').textContent = clock(time);
 }
 function clearSource() {
+  closeHelp();
   cancelAnimationFrame(seekFrame);
   seekFrame = null;
   requestedSeek = null;
@@ -222,14 +218,7 @@ function clearSource() {
 }
 
 function launch(data, handler) {
-  if (!worker) {
-    worker = new Worker(new URL('./assets/media-worker.js', import.meta.url), { type: 'module' });
-    data.file = file;
-  }
-  const id = ++generation;
-  worker.onmessage = e => { if (id === generation) handler(e.data); };
-  worker.onerror = () => { if (id === generation) handler({ type: 'error', message: '動画処理を開始できない。ネット接続またはブラウザの対応状況を確認してほしい。' }); };
-  worker.postMessage(data);
+  workerClient.request(data, file, handler);
 }
 
 function seekPreview(time) {
@@ -248,7 +237,7 @@ function openFile(selected) {
   status('動画情報を読み込み中…');
   launch({ type: 'inspect', file }, message => {
     if (message.type === 'error') {
-      stopWorker(); status(message.message, true); return;
+      clearSource(); status(message.message, true); return;
     }
     if (message.type !== 'metadata') return;
     info = message.info;
@@ -264,6 +253,7 @@ function openFile(selected) {
     $('format-note').hidden = ext === $('format').value || !file.name.includes('.');
     $('format-note').textContent = '元の拡張子では出力できないため ' + FORMATS[$('format').value].label + ' を選択した。';
     $('advanced').open = false;
+    $('strip').checked = true;
     applyPreset('auto');
     $('preview-note').hidden = true;
     sourceUrl = URL.createObjectURL(file);
@@ -320,7 +310,7 @@ function applyPreset(name) {
   $('resolution').value = preset.resolution;
   $('fps').value = preset.fps && info?.fps > 0 && info.fps <= preset.fps ? 0 : preset.fps;
   requestedAudio = preset.audioBitrate;
-  $('audio-bitrate').value = requestedAudio;
+  $('audio-bitrate').value = requestedAudio || 128;
   update();
 }
 $('preset').addEventListener('change', () => applyPreset($('preset').value));
@@ -336,8 +326,9 @@ $('settings').addEventListener('submit', event => {
   event.preventDefault();
   if (busy || !file || !info || $('run').disabled) return;
   const s = settings();
-  if (!validRange(s.start,s.end,info.duration)) return;
   if (currentResult(s)) { revealResult(); return; }
+  if (!assessConversion(s,info,file.size).valid) return;
+  closeHelp();
   releaseResult();
   stopThumbnails();
   $('preview').pause();
@@ -369,14 +360,11 @@ $('settings').addEventListener('submit', event => {
       lastResult = {key:conversionKey(s),bytes:blob.size};
       $('download').href = resultUrl;
       $('download').download = outputName(file.name,fileFormat(s.format),s.mode);
+      $('output-preview-note').hidden = true;
       $('output-preview').src = resultUrl;
       const reduction = (1 - blob.size / file.size) * 100;
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
-      $('target-result').hidden = s.mode !== 'compress' || s.target === null;
-      if (!$('target-result').hidden) {
-        const targetBytes = s.target * 1024 ** 2;
-        $('target-result').textContent = '目標: ' + formatBytes(targetBytes) + (blob.size <= targetBytes ? ' · 目標以内' : ' · ' + formatBytes(blob.size-targetBytes) + ' 超過');
-      }
+      showTargetResult(s,blob.size);
       $('result').hidden = false;
       console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });
       status('');
@@ -389,6 +377,15 @@ $('settings').addEventListener('submit', event => {
     startThumbnails();
   });
 });
+
+function showTargetResult(s, bytes) {
+  $('target-result').hidden = s.mode !== 'compress' || s.target === null;
+  if ($('target-result').hidden) return;
+  const targetBytes = s.target * 1024 ** 2;
+  $('target-result').textContent = '目標: ' + formatBytes(targetBytes) + (bytes <= targetBytes ? ' · 目標以内' : ' · ' + formatBytes(bytes-targetBytes) + ' 超過');
+}
+$('output-preview').addEventListener('error', () => { $('output-preview-note').hidden = !resultUrl; });
+$('output-preview').addEventListener('loadedmetadata', () => { $('output-preview-note').hidden = true; });
 
 $('cancel').onclick = () => {
   stopWorker();

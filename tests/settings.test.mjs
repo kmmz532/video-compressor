@@ -94,14 +94,12 @@ test('acceleration preference remains a validated hint', async () => {
   assert.throws(()=>accelerationPreference('gpu'));
 });
 
-test('measured estimates only reuse identical effective settings', async () => {
-  const { conversionKey, calibratedEstimate } = await import('../assets/settings.js');
+test('result keys distinguish conversion settings', async () => {
+  const { conversionKey } = await import('../assets/settings.js');
   const s={start:0,end:10,mode:'compress',format:'mp4',codec:'auto',acceleration:'no-preference',resolution:1280,fps:30,bitrate:1,audioBitrate:128,mute:false,strip:true};
   const key=conversionKey(s);
   assert.equal(conversionKey({...s}),key);
   for(const changed of [{end:9},{format:'webm'},{codec:'avc'},{acceleration:'prefer-hardware'},{bitrate:2},{audioBitrate:64},{mute:true},{strip:false},{fps:24},{resolution:854},{mode:'trim'}]) assert.notEqual(conversionKey({...s,...changed}),key);
-  assert.deepEqual(calibratedEstimate(2000,key,{key,bytes:1000}),{bytes:1000,measured:true});
-  assert.deepEqual(calibratedEstimate(2000,key,{key:'other',bytes:1000}),{bytes:2000,measured:false});
 });
 
 test('source-aware auto quality preserves dimensions and fps while reducing budget', async () => {
@@ -124,4 +122,17 @@ test('source-aware auto quality preserves dimensions and fps while reducing budg
   assert.equal(sourceQuality({...info,hasAudio:false},dense).audioBitrate,0);
   assert.equal(sourceQuality({...info,audioKbps:null},dense).audioBitrate,128);
   assert.equal(qualityPreset('highest',info,dense),PRESETS.highest);
+});
+
+test('shared settings assessment covers invalid range, mute, formats and limits',async()=>{
+  const {resolveRates,assessConversion}=await import('../assets/settings.js');
+  const info={duration:10,width:640,height:360,fps:30,hasAudio:true};
+  const base={start:0,end:10,format:'webm',codec:'auto',mode:'compress',bitrate:.5,audioBitrate:128,mute:false,resolution:0,fps:0,quality:'auto',rateMode:'bitrate',requestedAudio:128};
+  assert.equal(assessConversion(base,info,1e6).valid,true);
+  assert.equal(assessConversion({...base,end:11},info,1e6).valid,false);
+  assert.equal(assessConversion({...base,format:'bad'},info,1e6).valid,false);
+  assert.equal(assessConversion({...base,audioBitrate:0},info,1e6).valid,false);
+  assert.equal(assessConversion({...base,mute:true,audioBitrate:0},info,1e6).valid,true);
+  assert.equal(assessConversion({...base,format:'avi'},info,300*1024**2).oversized,true);
+  assert.deepEqual(resolveRates(info,1e6,{...base,mute:true}),{bitrate:.5,audioBitrate:0});
 });

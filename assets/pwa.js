@@ -47,8 +47,12 @@ function configureStorage(reg) {
   }
   button.hidden = false;
   button.addEventListener('click', async () => {
-    try { await refresh(); dialog.showModal(); }
-    catch { status.textContent = 'ストレージを確認できない。'; dialog.showModal(); }
+    if (button.disabled || dialog.open) return;
+    button.disabled = true;
+    try { await refresh(); }
+    catch { status.textContent = 'ストレージを確認できない。'; }
+    finally { button.disabled = false; }
+    if (!dialog.open) dialog.showModal();
   });
   document.getElementById('storage-close').addEventListener('click', () => dialog.close());
   checkbox.addEventListener('change', async () => {

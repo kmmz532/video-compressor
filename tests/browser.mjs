@@ -195,6 +195,15 @@ try {
   const mkv = join(dir,'output.mkv');
   await (await mkvDownload).saveAs(mkv);
   assert.ok(JSON.parse(execFileSync('ffprobe',['-v','error','-show_format','-of','json',mkv],{encoding:'utf8'})).format.format_name.includes('matroska'));
+  // Hold a real completion, cancel, then deliver the stale callback. No result may reappear.
+  await page.locator('#format').selectOption('webm');
+  await page.evaluate(()=>{window.holdDone=true;});
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>typeof window.releaseDone==='function');
+  await page.locator('#cancel').click();
+  await page.evaluate(()=>{window.holdDone=false;window.releaseDone();window.releaseDone=null;});
+  assert.equal(await page.locator('#result').isVisible(),false);
+  assert.equal(await page.locator('#run').isEnabled(),true);
   await page.context().setOffline(true);
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#file').setInputFiles(process.argv[2]);

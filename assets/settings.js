@@ -163,11 +163,29 @@ export function conversionKey(s) {
   return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.mute,s.strip]);
 }
 
-export function calibratedEstimate(estimated, key, previous) {
-  if (!Number.isFinite(estimated) || estimated <= 0) return null;
-  // Only measured results for identical settings are authoritative.
-  // Do not extrapolate across codecs, content or quality settings.
-  return previous?.key === key && Number.isFinite(previous.bytes) && previous.bytes > 0
-    ? {bytes:previous.bytes, measured:true}
-    : {bytes:estimated, measured:false};
+
+export function resolveRates(info, sourceBytes, s) {
+  const audio = info.hasAudio && !s.mute;
+  if (s.rateMode === 'auto') {
+    return automaticRates(info, sourceBytes, s.resolution, s.fps,
+      qualityPreset(s.quality, info, sourceBytes).factor, audio ? s.requestedAudio : 0);
+  }
+  const audioBitrate = audio ? s.audioBitrate : 0;
+  return { audioBitrate, bitrate: s.rateMode === 'size'
+    ? targetBitrate(s.target, s.end-s.start, audioBitrate) : s.bitrate };
+}
+
+export function assessConversion(s, info, sourceBytes) {
+  const range = validRange(s.start,s.end,info.duration);
+  const format = Object.hasOwn(FORMATS,s.format) ? FORMATS[s.format] : null;
+  const compatibility = !!(info.compatibility || format?.compatibility);
+  const compress = s.mode === 'compress';
+  const modeValid = compress || s.mode === 'trim';
+  const codecValid = !!format && (s.codec === 'auto' || availableCodecs(s.format,compatibility).includes(s.codec));
+  const audioRate = s.mute || !info.hasAudio ? 0 : s.audioBitrate;
+  const rateValid = !compress || (Number.isFinite(s.bitrate) && s.bitrate >= .1 && s.bitrate <= 100
+    && (audioRate === 0 ? s.mute || !info.hasAudio : AUDIO_RATES.includes(audioRate)));
+  const bytes = range && compress && rateValid ? estimatedOutputBytes(s.end-s.start,s.bitrate,audioRate) : null;
+  const oversized = compatibility && (sourceBytes > COMPAT_LIMIT || (bytes !== null && bytes > COMPAT_OUTPUT_LIMIT));
+  return {validRange:range,bytes,compatibility,oversized,valid:range && modeValid && codecValid && rateValid && !oversized};
 }

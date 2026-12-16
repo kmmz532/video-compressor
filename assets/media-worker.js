@@ -1,4 +1,4 @@
-import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput, accelerationPreference } from './settings.js';
+import { dimensions, validRange, preferMemory, videoCodec, fileFormat, FORMATS, compatibilityInput, accelerationPreference, assessConversion } from './settings.js';
 
 let libraryPromise;
 const library = () => libraryPromise ??= import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
@@ -29,6 +29,7 @@ async function metadata(input) {
     audio ? audio.computePacketStats(32).catch(() => null) : null,
     video.getDisplayWidth(), video.getDisplayHeight(),
   ]);
+  if (![width,height].every(n => Number.isFinite(n) && n > 0)) throw new Error('動画の解像度を取得できない。');
   const audioKbps = audioStats?.averageBitrate / 1000;
   return { video, audio, info: { duration, offset, width, height, hasAudio: !!audio, fps: stats?.averagePacketRate || 0, audioKbps: Number.isFinite(audioKbps) && audioKbps > 0 ? audioKbps : null } };
 }
@@ -56,8 +57,10 @@ self.onmessage = async ({ data }) => {
     if (data.type !== 'convert') throw new Error('不明な処理。');
     const s = data.settings;
     if (!validRange(s.start, s.end, info.duration)) throw new Error('切り取り範囲が正しくない。');
+    const assessment = assessConversion(s, info, fileSize);
+    if (!assessment.valid) throw new Error(assessment.oversized ? '互換処理の容量上限を超えている。' : '出力設定が正しくない。');
     const codec = videoCodec(s.format, s.codec);
-    if (info.compatibility || FORMATS[s.format].compatibility) {
+    if (assessment.compatibility) {
       const start = performance.now();
       const engine = await compatibility();
       const details = info.compatibility ? info : (session.compatDetails ??= await engine.inspectCompatibility(session.file));
@@ -66,7 +69,6 @@ self.onmessage = async ({ data }) => {
       return;
     }
     const m = await library();
-    if (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100)) throw new Error('ビットレートが正しくない。');
 
     // OPFS keeps large output out of the JS heap. If unavailable, use a buffer.
     if (!preferMemory(fileSize, s, !!audio) && data.tempName && navigator.storage?.getDirectory) {

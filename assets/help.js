@@ -91,6 +91,9 @@ document.addEventListener('pointerdown', (event) => {
     closeHelp();
 });
 document.addEventListener('close', () => closeHelp(), true);
+document.addEventListener('toggle', event => {
+  if (event.target.tagName === 'DETAILS' && !event.target.open && active && event.target.contains(active.button)) closeHelp();
+}, true);
 window.addEventListener('resize', position);
 document.addEventListener('scroll', position, true);
 
