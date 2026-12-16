@@ -81,10 +81,13 @@
 </div></details>
 <div class="estimate-heading"><span>推定容量</span><button type="button" class="help-chip" data-help="help-estimate" aria-label="推定容量の説明">?</button><div id="help-estimate" class="help-tooltip" popover="manual">映像・音声・コンテナ分を含む概算。自動設定では元容量より小さくなるように調整する。実際の結果は変動し、固定ビットレートや目標容量では増加する場合もある。</div></div>
 <p class="estimate" id="estimate"></p>
+</fieldset>
+<div class="processing-actions">
 <label class="check auto-download"><input id="auto-download" type="checkbox" checked> 処理後に自動ダウンロード</label>
 <button class="primary" id="run" type="submit">動画を圧縮してダウンロード</button>
-</fieldset>
-<div id="progress-box" hidden><progress id="progress" max="1"></progress><p id="progress-text" role="status"></p><button id="cancel" type="button" class="quiet">キャンセル</button></div>
+<div id="progress-box" hidden><div class="section-head"><strong id="progress-text" role="status">処理の準備中…</strong><span id="progress-percent" aria-hidden="true"></span></div><progress id="progress" max="1" aria-label="処理の進捗"></progress><p id="progress-time" class="muted"></p><button id="cancel" type="button" class="quiet">キャンセル</button></div>
+<div id="action-status"></div>
+</div>
 <section id="result" class="result" aria-labelledby="result-heading" hidden><div><h2 id="result-heading" tabindex="-1">処理結果</h2><p id="result-info"></p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video></section>
 </form>
 </section>

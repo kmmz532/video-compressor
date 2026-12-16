@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 let file, info, worker, sourceUrl, resultUrl, tempName, resultTemp, started = 0;
 let generation = 0, busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'normal', requestedAudio = 128;
+let progressTimer, progressValue = null, progressStarted = 0;
 const nativeGroup = document.createElement('optgroup');
 nativeGroup.label = '通常形式';
 const compatGroup = document.createElement('optgroup');
@@ -43,9 +44,39 @@ function setBusy(value) {
   busy = value;
   $('controls').disabled = value;
   $('file').disabled = value;
+  $('run').disabled = value || !info;
+  $('run').hidden = value;
   for (const id of trimIds) $(id).disabled = value;
-  if (!value) update();
   $('progress-box').hidden = !value;
+  if (!value) {
+    clearInterval(progressTimer);
+    progressTimer = null;
+    update();
+  }
+}
+
+function updateActionLabel() {
+  $('run').textContent = ($('mode').value === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
+}
+
+function updateProgressTime() {
+  const now = performance.now();
+  let text = '経過 ' + clock((now-started)/1000);
+  if (progressValue !== null && progressValue > .05 && progressValue < .99 && now-progressStarted >= 2000) {
+    const remaining = (now-progressStarted)/1000 * (1-progressValue)/progressValue;
+    if (Number.isFinite(remaining)) text += ' · 残り約 ' + clock(Math.ceil(remaining));
+  }
+  $('progress-time').textContent = text;
+}
+
+function showProgress(value) {
+  if (!Number.isFinite(value)) return;
+  if (progressValue === null) progressStarted = performance.now();
+  progressValue = Math.max(progressValue ?? 0, Math.min(1, Math.max(0,value)));
+  $('progress').value = progressValue;
+  $('progress-percent').textContent = Math.floor(progressValue*100) + '%';
+  $('progress-text').textContent = progressValue >= 1 ? '仕上げ中…' : '処理中…';
+  updateProgressTime();
 }
 
 function settings() {
@@ -90,7 +121,7 @@ function update() {
   $('audio-bitrate').disabled = busy || s.mode !== 'compress' || s.mute || !info.hasAudio;
   $('set-start').disabled = $('set-end').disabled = busy || $('preview').readyState < 1;
   $('run').disabled = busy || !valid || (s.mode === 'compress' && (!Number.isFinite(s.bitrate) || s.bitrate < .1 || s.bitrate > 100));
-  $('run').textContent = (s.mode === 'compress' ? '動画を圧縮' : '動画を切り取り・変換') + ($('auto-download').checked ? 'してダウンロード' : '');
+  updateActionLabel();
   $('clip-info').textContent = valid ? '切り取り後: ' + (s.end - s.start).toFixed(2) + ' 秒' : '開始・終了時刻を確認してほしい。';
   if (valid) {
     $('selection').style.left = (100 * s.start / info.duration) + '%';
@@ -160,6 +191,7 @@ function clearSource() {
   $('file').value = '';
   $('editor').hidden = true;
   $('drop').hidden = false;
+  $('drop').after($('status'));
   setBusy(false);
 }
 
@@ -211,6 +243,7 @@ function openFile(selected) {
     $('preview').src = sourceUrl;
     $('editor').hidden = false;
     $('drop').hidden = true;
+    $('action-status').append($('status'));
     $('seek').max = info.duration;
     $('timeline-end').textContent = clock(info.duration);
     setRange(0, info.duration);
@@ -268,12 +301,12 @@ for (const id of ['resolution','bitrate','fps','audio-bitrate','rate-mode','targ
   $('preset').value = 'custom'; update();
 });
 $('format').addEventListener('change', () => { updateCodecs(); $('format-note').hidden = true; update(); });
-for (const id of ['mode','mute','strip','auto-download']) $(id).addEventListener('change', update);
+for (const id of ['mode','mute','strip']) $(id).addEventListener('change', update);
+$('auto-download').addEventListener('change', updateActionLabel);
 
 $('settings').addEventListener('submit', event => {
   event.preventDefault();
   if (busy || !file || !info || $('run').disabled) return;
-  const autoDownload = $('auto-download').checked;
   const s = settings();
   if (!validRange(s.start,s.end,info.duration)) return;
   releaseResult();
@@ -283,12 +316,16 @@ $('settings').addEventListener('submit', event => {
   status('');
   $('progress').removeAttribute('value');
   $('progress-text').textContent = '処理の準備中…';
+  $('progress-percent').textContent = '';
+  progressValue = null;
+  progressStarted = 0;
   started = performance.now();
+  updateProgressTime();
+  progressTimer = setInterval(updateProgressTime, 500);
   tempName = 'video-compressor-' + crypto.randomUUID() + '.' + fileFormat(s.format);
   launch({ type: 'convert', settings: s, tempName }, message => {
     if (message.type === 'progress') {
-      $('progress').value = message.value;
-      $('progress-text').textContent = Math.floor(message.value * 100) + '% · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒経過';
+      showProgress(message.value);
       return;
     }
     if (message.type !== 'error' && message.type !== 'done') return;
@@ -320,7 +357,7 @@ $('settings').addEventListener('submit', event => {
       // Keep the result discoverable even if the browser blocks an automatic download.
       $('result-heading').focus({preventScroll:true});
       $('result').scrollIntoView({block:'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
-      if (autoDownload) $('download').click();
+      if ($('auto-download').checked) $('download').click();
     }
     startThumbnails();
   });
@@ -336,6 +373,7 @@ $('cancel').onclick = () => {
 };
 window.addEventListener('pagehide', e => {
   if (e.persisted) return;
+  clearInterval(progressTimer);
   stopThumbnails();
   stopWorker();
   void removeTemp(tempName);

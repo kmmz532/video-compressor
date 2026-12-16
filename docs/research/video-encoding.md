@@ -1,0 +1,24 @@
+# Video encoding research and benchmark plan
+
+Reviewed 2026-12-16. Distinguish research findings from browser-specific hypotheses. Published encoder results are not transferable speedup guarantees.
+
+## Evidence
+
+- Laude et al., [A Comprehensive Video Codec Comparison](https://www.cambridge.org/core/journals/apsipa-transactions-on-signal-and-information-processing/article/comprehensive-video-codec-comparison/C1BEFBC1983E06BE4D67B239AC0F26A4), 2019: compare rate-distortion and encoder time jointly, at matched configurations. No universal fastest/best codec.
+- [Evaluation of Hardware-based Video Encoders on Modern GPUs for UHD Live-Streaming](https://waseda.elsevierpure.com/en/publications/evaluation-of-hardware-based-video-encoders-on-modern-gpus-for-uh/), 2024: hardware generation and implementation matter; evaluate speed, power, PSNR, SSIM and VMAF.
+- [Content adaptive spatial–temporal rescaling for video coding optimization](https://www.sciencedirect.com/science/article/pii/S0957417424013496), 2024: content characteristics influence suitable resolution and frame rate; fixed presets are only heuristics.
+- [Low-complexity content-aware encoding optimization of batch video](https://www.sciencedirect.com/science/article/abs/pii/S1047320324002517), 2024: low-cost content features can inform encoding parameters. Do not adopt trained models or exhaustive encoding by default; interactive latency matters.
+- [Per-title and per-segment CRF estimation using DNNs for quality-based video coding](https://doi.org/10.1016/j.eswa.2023.120289), 2023: evidence for content-dependent rate/quality prediction, not a direct browser bitrate estimator.
+- [RFC 9559: Matroska Media Container Format Specification](https://www.rfc-editor.org/rfc/rfc9559), 2024: container overhead depends on muxing layout. Distinguish container from codec. Do not infer compression ratio from extensions.
+- [W3C WebCodecs](https://www.w3.org/TR/webcodecs/): hardware acceleration preferences are hints; startup latency and steady-state throughput differ. [MDN usage guide](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Using_the_WebCodecs_API): release frames promptly, avoid unnecessary copies and unbounded queues.
+
+## Decisions and experiments
+
+1. Retain native Mediabunny/WebCodecs as the normal path, FFmpeg.wasm for compatibility. Retain worker reuse and bounded input/output strategies. Do not require cross-origin isolation for the normal path.
+2. Test hardware preference only where supported by the pinned library; compare auto vs prefer-hardware on actual devices, including startup, throughput and quality. No forced acceleration.
+3. Preserve stream-copy option for eligible cuts; compare packet copy vs full transcode, checking exact boundaries, timestamps, audio and metadata.
+4. Evaluate bitrate estimate with bounded sample features (motion, spatial complexity) and optional short trial encodes. Prefer a single final encode; compare estimate error and extra time before introducing sampling. Do not assume 4% mux overhead for every container; measure actual packet totals vs file size.
+5. Compare codecs at matched perceptual quality, not simply equal bitrates. Measure VMAF/SSIM/PSNR externally with FFmpeg where available. For container comparisons remux identical streams rather than re-encoding. Validate decoder support separately.
+6. Corpus: static screen recordings, high-motion game footage, camera footage, animation, vertical clips, low-bitrate inputs and long files. Cross browser: Chromium/Firefox/Safari, desktop and mobile. Repeat cold and warm runs, report median and variation, elapsed time, encoded FPS, real-time factor, bytes, estimate error, peak memory and output validity. Avoid identifying user media; use licensed fixtures. Record encoder/library versions, settings, actual output codec and device.
+
+No comparative speedup or quality improvement is established by these references alone. Current CI fixtures establish correctness, not general throughput. Measure before making performance claims.

@@ -15,6 +15,12 @@ try {
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
       constructor(...args) { super(...args); window.workerStarts++; }
+      set onmessage(handler) {
+        super.onmessage = event => {
+          if (window.holdDone && event.data.type === 'done') window.releaseDone = () => handler(event);
+          else handler(event);
+        };
+      }
     };
   });
   page.on('console', async message => {
@@ -83,11 +89,20 @@ try {
   await tip.waitFor({state:'visible'});
   await page.keyboard.press('Escape');
   await tip.waitFor({state:'hidden'});
+  await page.locator('#auto-download').uncheck();
+  await page.evaluate(()=>{window.holdDone=true;});
   const pending = page.waitForEvent('download',{timeout:90000});
   await page.locator('#run').click();
+  await page.locator('#progress-box').waitFor({state:'visible'});
+  assert.equal(await page.locator('#auto-download').isEnabled(),true);
+  assert.equal(await page.locator('#format').isDisabled(),true);
+  await page.locator('#auto-download').check();
+  await page.waitForFunction(()=>typeof window.releaseDone==='function');
+  await page.evaluate(()=>{window.holdDone=false;window.releaseDone();window.releaseDone=null;});
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
   assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
   assert.ok(await page.locator('#settings #result').isVisible());
+  for (const id of ['preview','output-preview']) assert.equal(await page.locator('#'+id).evaluate(el=>getComputedStyle(el).borderRadius),'0px');
   const download = await pending;
   const path = join(dir, 'output.webm');
   await download.saveAs(path);
@@ -98,16 +113,23 @@ try {
   assert.equal(await page.evaluate(()=>window.workerStarts),1,'inspection and first conversion reuse the worker');
   await page.locator('#auto-download').uncheck();
   assert.ok(!(await page.locator('#run').textContent()).includes('ダウンロード'));
+  await page.locator('#auto-download').check();
   let manualDownloads = 0;
   const countDownloads = () => manualDownloads++;
   page.on('download', countDownloads);
   await page.locator('#mode').selectOption('trim');
   await page.locator('#reset-trim').click();
   await page.locator('#mute').check();
+  await page.evaluate(()=>{window.holdDone=true;window.downloadClicks=0;document.querySelector('#download').addEventListener('click',()=>window.downloadClicks++);});
   await page.locator('#run').click();
+  await page.locator('#progress-box').waitFor({state:'visible'});
+  await page.locator('#auto-download').uncheck();
+  await page.waitForFunction(()=>typeof window.releaseDone==='function');
+  await page.evaluate(()=>{window.holdDone=false;window.releaseDone();window.releaseDone=null;});
   await page.waitForFunction(() => !document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'), null, { timeout: 90000 });
   assert.equal(await page.locator('#result').isVisible(), true, await page.locator('#status').textContent());
   assert.equal(manualDownloads,0,'disabled auto-download must not initiate a download');
+  assert.equal(await page.evaluate(()=>window.downloadClicks),0,'latest disabled state must suppress automatic link activation');
   page.off('download',countDownloads);
   const next = page.waitForEvent('download');
   await page.locator('#download').click();
