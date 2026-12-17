@@ -224,3 +224,17 @@ export function smallerRetry(s,info,sourceBytes,outputBytes) {
 export function shouldAutoDownload(s,sourceBytes,outputBytes) {
   return s.mode!=='compress'||outputBytes<sourceBytes;
 }
+
+// The UI range belongs to the inspecting engine. A full-source request remains
+// full-source when the other demuxer reports a different duration. Partial cuts
+// never extend beyond the requested end; clamp only small end discrepancies.
+export function reconcileCompatibilityRange(s, source, target) {
+  if(!validRange(s.start,s.end,source.duration)||!Number.isFinite(target.duration)||target.duration<=0)return null;
+  const full=s.start===0&&s.end===source.duration;
+  const fps=target.fps||source.fps||30;
+  const tolerance=Math.min(.1,Math.max(.05,1/fps));
+  if(full)return {...s,end:target.duration};
+  if(s.end-target.duration>tolerance)return null;
+  const end=Math.min(s.end,target.duration);
+  return validRange(s.start,end,target.duration)?{...s,end}:null;
+}

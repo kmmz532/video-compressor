@@ -56,6 +56,27 @@ try {
     assert.ok(p.streams.some(s=>s.codec_type==='video'));
     assert.ok(p.streams.some(s=>s.codec_type==='audio'));
   }
+  // Native metadata followed by WASM conversion exercises the cross-engine path.
+  if(process.argv[3]){
+    await page.context().setOffline(false);
+    await page.locator('#file').setInputFiles(process.argv[3]);
+    await page.waitForFunction(()=>!document.querySelector('#editor').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
+    assert.ok(await page.locator('#editor').isVisible(),await page.locator('#status').textContent());
+    assert.equal(await page.locator('#format').inputValue(),'webm');
+    await page.locator('#format').selectOption('avi');
+    await page.context().setOffline(true);
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>!document.querySelector('#result').hidden || document.querySelector('#status').classList.contains('error'),null,{timeout:120000});
+    assert.ok(await page.locator('#result').isVisible(),await page.locator('#status').textContent());
+    const pending=page.waitForEvent('download');
+    await page.locator('#download').click();
+    const cross=join(dir,'cross-engine.avi');
+    await (await pending).saveAs(cross);
+    const p=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',cross],{encoding:'utf8'}));
+    assert.ok(p.streams.some(s=>s.codec_type==='video'));
+    assert.ok(p.streams.some(s=>s.codec_type==='audio'));
+    assert.ok(Math.abs(Number(p.format.duration)-2)<.2);
+  }
   const cacheName = await page.evaluate(async()=> (await caches.keys()).find(k=>k.startsWith('video-compressor:') && k.includes(':compat-')));
   assert.ok(cacheName);
   assert.ok(await page.evaluate(async name=>(await (await caches.open(name)).keys()).some(req=>req.url.endsWith('.wasm')),cacheName));
