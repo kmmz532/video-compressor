@@ -69,6 +69,7 @@
 <p id="compat-note" class="muted" hidden>互換処理 · 入力256 MiBまで</p>
 <p id="format-note" class="muted" hidden></p>
 <div id="quality-row"><div class="field-head"><label for="preset">品質</label><button type="button" class="help-chip" data-help="help-quality" aria-label="品質の説明">?</button><div id="help-quality" class="help-tooltip" popover="manual">自動は元の解像度・FPSを維持してビットレートを下げる。他の品質では解像度やFPSも調整する。</div></div><select id="preset"><option value="auto" selected>自動（推奨）</option><option value="highest">最高</option><option value="high">高い</option><option value="normal">普通</option><option value="low">低い</option><option value="lowest">最低</option><option value="custom" hidden>カスタム</option></select></div>
+<div id="detail-hint" class="detail-hint" hidden><span>映像の細部が少ない可能性がある。</span><button id="apply-detail" class="quiet" type="button"></button></div>
 <label class="check" id="mute-row"><input id="mute" type="checkbox"> 音声を削除</label>
 <details id="advanced" class="advanced"><summary>高度な設定</summary><div class="fields advanced-body">
 <div><div class="field-head"><label for="mode">処理モード</label><button type="button" class="help-chip" data-help="help-mode" aria-label="処理モードの説明">?</button><div id="help-mode" class="help-tooltip" popover="manual">再圧縮を最小化すると、形式・切り取り位置によっては再エンコードを省略できる。無劣化は保証されない。</div></div><select id="mode"><option value="compress">圧縮・変換</option><option value="trim">再圧縮を最小化</option></select></div>
@@ -93,7 +94,7 @@
 <div id="progress-box" hidden><div class="section-head"><strong id="progress-text" role="status">処理の準備中…</strong><span id="progress-percent" aria-hidden="true"></span></div><progress id="progress" max="1" aria-label="処理の進捗"></progress><p id="progress-time" class="muted"></p><button id="cancel" type="button" class="quiet">キャンセル</button></div>
 <div id="action-status"></div>
 </div>
-<section id="result" class="result" aria-labelledby="result-heading" hidden><div><h2 id="result-heading" tabindex="-1">処理結果</h2><p id="result-info"></p><p id="no-saving-note" class="muted" hidden>元の動画より小さくならなかった。容量削減だけが目的なら元の動画を使うことを推奨する。</p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video><p id="output-preview-note" class="muted" hidden>このブラウザでは出力動画を再生できない。ダウンロードして確認できる。</p></section>
+<section id="result" class="result" aria-labelledby="result-heading" hidden><div><h2 id="result-heading" tabindex="-1">処理結果</h2><p id="result-info"></p><p id="no-saving-note" class="muted" hidden>元動画より小さくならなかったため、自動ダウンロードしない。必要な場合は手動で保存できる。</p><p id="retry-note" class="muted" hidden></p><p id="target-result" class="muted" hidden></p></div><a id="download" class="primary" download>ダウンロード</a><video id="output-preview" controls playsinline preload="metadata"></video><p id="output-preview-note" class="muted" hidden>このブラウザでは出力動画を再生できない。ダウンロードして確認できる。</p></section>
 </form>
 </section>
 

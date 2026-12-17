@@ -172,3 +172,18 @@ test('low-rate native inputs use a smaller budget without weakening compatibilit
   assert.ok(resolveRates(info,bytes,target).bitrate>=.008);
   assert.ok(Number.isNaN(resolveRates(info,bytes,{...target,format:'avi'}).bitrate));
 });
+
+test('oversized automatic compression retries once at a lower valid video rate',async()=>{
+ const {smallerRetry,shouldAutoDownload}=await import('../assets/settings.js');
+ const info={duration:100,width:1920,height:1080,hasAudio:true};
+ const s={start:0,end:100,format:'mp4',codec:'auto',mode:'compress',rateMode:'auto',bitrate:1.5,audioBitrate:128,mute:false,resolution:0};
+ const next=smallerRetry(s,info,20e6,38e6);
+ assert.ok(next.bitrate<.8 && next.bitrate>=.008);
+ assert.equal(next.resolution,0);
+ assert.equal(next.audioBitrate,128);
+ assert.equal(smallerRetry({...s,rateMode:'size'},info,20e6,38e6),null);
+ assert.equal(smallerRetry(s,info,20e6,19e6),null);
+ assert.equal(shouldAutoDownload(s,20e6,38e6),false);
+ assert.equal(shouldAutoDownload(s,20e6,19e6),true);
+ assert.equal(shouldAutoDownload({...s,mode:'trim'},20e6,38e6),true);
+});

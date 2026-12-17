@@ -212,3 +212,15 @@ export function mayCopyAudio(s, info) {
     && Number.isFinite(info.audioKbps) && info.audioKbps > 0
     && info.audioKbps <= s.audioBitrate * .8;
 }
+
+// One bounded retry for an oversized automatic compression result. Preserve all other settings.
+export function smallerRetry(s,info,sourceBytes,outputBytes) {
+  if(s.mode!=='compress'||s.rateMode!=='auto'||outputBytes<sourceBytes||sourceBytes<=0||!Number.isFinite(outputBytes))return null;
+  const factor=Math.max(.35,Math.min(.8,.85*sourceBytes/outputBytes));
+  const bitrate=Math.max(minimumVideoRate(info,s.format),Math.floor(s.bitrate*factor*1e6)/1e6);
+  const next={...s,bitrate};
+  return bitrate<s.bitrate*.95&&assessConversion(next,info,sourceBytes).valid?next:null;
+}
+export function shouldAutoDownload(s,sourceBytes,outputBytes) {
+  return s.mode!=='compress'||outputBytes<sourceBytes;
+}

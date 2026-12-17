@@ -1,4 +1,4 @@
-import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion, minimumVideoRate } from './assets/settings.js';
+import { formatBytes, outputName, clock, fileFormat, FORMATS, CODEC_LABELS, defaultFormat, estimatedOutputBytes, availableCodecs, conversionKey, qualityPreset, resolveRates, assessConversion, minimumVideoRate, smallerRetry, shouldAutoDownload } from './assets/settings.js';
 import { renderThumbnails, bindTrimHandle, normalizeTrim, adjustTrimBoundary, drawScrubThumbnail } from './assets/timeline.js';
 import { createWorkerClient } from './assets/worker-client.js';
 import { closeHelp } from './assets/help.js';
@@ -11,7 +11,7 @@ let busy = false, thumbnailTask, thumbnailTimer, seekFrame, requestedSeek;
 let thumbnailsReady = false, quality = 'auto', requestedAudio = 128;
 let progressTimer, progressState = null;
 let scrubbing = false, seekPointer = null;
-let lastResult = null;
+let lastResult = null, retryCandidate = null, detailLimit = null;
 const nativeGroup = document.createElement('optgroup');
 nativeGroup.label = '通常形式';
 const compatGroup = document.createElement('optgroup');
@@ -42,6 +42,9 @@ function releaseResult() {
   lastResult = null;
   $('result').hidden = true;
   $('no-saving-note').hidden = true;
+  $('retry-note').hidden = true;
+  void removeTemp(retryCandidate?.message.tempName);
+  retryCandidate = null;
 }
 
 function setBusy(value) {
@@ -94,7 +97,7 @@ function revealResult() {
   $('result').hidden = false;
   $('result-heading').focus({preventScroll:true});
   $('result').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  if ($('auto-download').checked) $('download').click();
+  if ($('auto-download').checked && lastResult?.autoDownload) $('download').click();
 }
 
 function updateProgressTime() {
@@ -110,7 +113,7 @@ function showProgress(value) {
   progressState = progressSample(progressState,value,performance.now());
   $('progress').value = progressState.value;
   $('progress-percent').textContent = Math.floor(progressState.value*100) + '%';
-  const label = progressState.value >= 1 ? '仕上げ中…' : '処理中…';
+  const label = progressState.value >= 1 ? '仕上げ中…' : retryCandidate ? '容量を再調整中…' : '処理中…';
   if ($('progress-text').textContent !== label) $('progress-text').textContent = label;
   updateProgressTime();
 }
@@ -143,6 +146,8 @@ function update() {
   const targetMode = $('rate-mode').value === 'size';
   const auto = $('rate-mode').value === 'auto';
   $('quality-row').hidden = s.mode !== 'compress';
+  $('detail-hint').hidden = !detailLimit || s.mode!=='compress' || (s.resolution>0 && s.resolution<=detailLimit);
+  $('apply-detail').disabled = busy;
   $('preset').disabled = busy || s.mode !== 'compress';
   $('mute-row').hidden = !info.hasAudio;
   if (auto) {
@@ -246,7 +251,12 @@ function startThumbnails() {
     const task = new AbortController();
     thumbnailTask = task;
     renderThumbnails(file, $('thumbnails'), info.duration, task.signal)
-      .then(()=>{if(!task.signal.aborted && thumbnailTask===task) $('thumbnails').dataset.ready='true';})
+      .then(limit=>{if(!task.signal.aborted && thumbnailTask===task) {
+        $('thumbnails').dataset.ready='true';
+        detailLimit=limit;
+        if(limit) $('apply-detail').textContent=(limit===1280?'720p':limit===1920?'1080p':limit===2560?'1440p':limit===854?'480p':limit===640?'360p':'2160p')+'相当を試す';
+        update();
+      }})
       .catch(() => {})
       .finally(() => {
         if (!task.signal.aborted) thumbnailsReady = true;
@@ -271,6 +281,8 @@ function clearSource() {
   requestedSeek = null;
   stopThumbnails();
   thumbnailsReady = false;
+  detailLimit = null;
+  $('detail-hint').hidden = true;
   delete $('thumbnails').dataset.ready;
   endScrub();
   $('thumbnails').getContext('2d').clearRect(0,0,$('thumbnails').width,$('thumbnails').height);
@@ -398,6 +410,12 @@ function applyPreset(name) {
   update();
 }
 $('preset').addEventListener('change', () => applyPreset($('preset').value));
+$('apply-detail').onclick=()=>{
+  if(!info||busy||!detailLimit)return;
+  $('resolution').value=String(detailLimit);
+  $('preset').value='custom';
+  update();
+};
 for (const id of ['resolution','bitrate','fps','audio-bitrate','rate-mode','target-size','codec']) $(id).addEventListener('input', () => {
   if (id === 'audio-bitrate') requestedAudio = +$('audio-bitrate').value;
   $('preset').value = 'custom'; update();
@@ -427,12 +445,37 @@ $('settings').addEventListener('submit', event => {
   updateProgressTime();
   progressTimer = setInterval(updateProgressTime, 500);
   tempName = 'video-compressor-' + crypto.randomUUID() + '.' + fileFormat(s.format);
-  launch({ type: 'convert', settings: s, tempName }, message => {
+  let effective=s, retried=false;
+  function handle(message) {
     if (message.type === 'progress') {
       showProgress(message.value);
       return;
     }
     if (message.type !== 'error' && message.type !== 'done') return;
+    if (message.type==='done' && !retried) {
+      const next=smallerRetry(s,info,file.size,message.blob.size);
+      if(next){
+        retried=true;
+        retryCandidate={message,settings:s};
+        effective=next;
+        progressState=null;
+        $('progress').removeAttribute('value');
+        $('progress-percent').textContent='';
+        $('progress-text').textContent='容量を再調整中…';
+        tempName='video-compressor-'+crypto.randomUUID()+'.'+fileFormat(s.format);
+        launch({type:'convert',settings:effective,tempName},handle);
+        return;
+      }
+    }
+    if(retryCandidate){
+      const first=retryCandidate;
+      retryCandidate=null;
+      if(message.type==='error'||message.blob.size>=first.message.blob.size){
+        void removeTemp(message.tempName||tempName);
+        message=first.message;
+        effective=first.settings;
+      }else void removeTemp(first.message.tempName);
+    }
     if (message.type === 'error') {
       stopWorker();
       void removeTemp(tempName);
@@ -441,17 +484,19 @@ $('settings').addEventListener('submit', event => {
       const blob = message.blob.type === message.mime ? message.blob : message.blob.slice(0, message.blob.size, message.mime);
       resultTemp = message.tempName;
       resultUrl = URL.createObjectURL(blob);
-      lastResult = {key:conversionKey(s),bytes:blob.size};
+      lastResult = {key:conversionKey(s),bytes:blob.size,autoDownload:shouldAutoDownload(s,file.size,blob.size)};
       $('download').href = resultUrl;
       $('download').download = outputName(file.name,fileFormat(s.format),s.mode);
       $('output-preview-note').hidden = true;
       $('output-preview').src = resultUrl;
       const reduction = (1 - blob.size / file.size) * 100;
       $('result-info').textContent = formatBytes(file.size) + ' → ' + formatBytes(blob.size) + ' · ' + (reduction >= 0 ? reduction.toFixed(1) + '% 削減' : (-reduction).toFixed(1) + '% 増加') + ' · ' + ((performance.now()-started)/1000).toFixed(1) + ' 秒';
-      $('no-saving-note').hidden = s.mode !== 'compress' || blob.size < file.size;
+      $('no-saving-note').hidden = lastResult.autoDownload;
+      $('retry-note').hidden = !retried;
+      $('retry-note').textContent = effective.bitrate<s.bitrate?'容量を減らすためビットレートを再調整した。画質を確認してほしい。':'ビットレートを再調整したが、最初の結果の方が小さかったため保持した。';
       showTargetResult(s,blob.size);
       $('result').hidden = false;
-      console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, format:s.format, quality, rateMode:s.rateMode, videoMbps:s.bitrate, audioKbps:s.audioBitrate, sourceAudioKbps:info.audioKbps, resolution:s.resolution, fps:s.fps, duration:s.end-s.start, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });
+      console.info('Video conversion metrics', { ...message.metrics, totalMs: performance.now()-started, inputBytes: file.size, outputBytes: blob.size, format:s.format, quality, rateMode:s.rateMode, videoMbps:effective.bitrate, audioKbps:effective.audioBitrate, retried, sourceAudioKbps:info.audioKbps, resolution:s.resolution, fps:s.fps, duration:s.end-s.start, estimatedBytes: s.mode === 'compress' ? estimatedOutputBytes(s.end-s.start,s.bitrate,s.mute || !info.hasAudio ? 0 : s.audioBitrate) : null });
       status('');
     }
     tempName = null;
@@ -460,7 +505,8 @@ $('settings').addEventListener('submit', event => {
       revealResult();
     }
     startThumbnails();
-  });
+  }
+  launch({type:'convert',settings:effective,tempName},handle);
 });
 
 function showTargetResult(s, bytes) {
@@ -474,6 +520,8 @@ $('output-preview').addEventListener('loadedmetadata', () => { $('output-preview
 
 $('cancel').onclick = () => {
   stopWorker();
+  void removeTemp(retryCandidate?.message.tempName);
+  retryCandidate=null;
   void removeTemp(tempName);
   tempName = null;
   setBusy(false);
@@ -487,6 +535,7 @@ window.addEventListener('pagehide', e => {
   stopWorker();
   void removeTemp(tempName);
   void removeTemp(resultTemp);
+  void removeTemp(retryCandidate?.message.tempName);
 });
 resetOutputControls();
 if (!window.isSecureContext || !('Worker' in window)) status('HTTPSとWeb Workerに対応したブラウザが必要である。', true);
