@@ -527,7 +527,7 @@ $('copy-result').addEventListener('click', async () => {
     '形式: ' + $('format').selectedOptions[0]?.textContent,
   ];
   try {
-    await navigator.clipboard.writeText(lines.join('\\n'));
+    await navigator.clipboard.writeText(lines.join('\n'));
     status('結果情報をコピーした。');
   } catch {
     status('クリップボードにアクセスできない。ブラウザの権限を確認してほしい。', true);
