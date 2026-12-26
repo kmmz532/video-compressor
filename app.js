@@ -515,6 +515,24 @@ function showTargetResult(s, bytes) {
   const targetBytes = s.target * 1024 ** 2;
   $('target-result').textContent = '目標: ' + formatBytes(targetBytes) + (bytes <= targetBytes ? ' · 目標以内' : ' · ' + formatBytes(bytes-targetBytes) + ' 超過');
 }
+$('copy-result').addEventListener('click', async () => {
+  if (!lastResult || !file || !info || !resultUrl) return;
+  const lines = [
+    '動画処理結果',
+    '元ファイル: ' + file.name,
+    '出力ファイル: ' + $('download').download,
+    '元の容量: ' + formatBytes(file.size),
+    '出力容量: ' + formatBytes(lastResult.bytes),
+    $('result-info').textContent,
+    '形式: ' + $('format').selectedOptions[0]?.textContent,
+  ];
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    status('結果情報をコピーした。');
+  } catch {
+    status('クリップボードにアクセスできない。ブラウザの権限を確認してほしい。', true);
+  }
+});
 $('output-preview').addEventListener('error', () => { $('output-preview-note').hidden = !resultUrl; });
 $('output-preview').addEventListener('loadedmetadata', () => { $('output-preview-note').hidden = true; });
 
