@@ -99,7 +99,7 @@ test('result keys distinguish conversion settings', async () => {
   const s={start:0,end:10,mode:'compress',format:'mp4',codec:'auto',acceleration:'no-preference',resolution:1280,fps:30,bitrate:1,audioBitrate:128,mute:false,strip:true};
   const key=conversionKey(s);
   assert.equal(conversionKey({...s}),key);
-  for(const changed of [{end:9},{format:'webm'},{codec:'avc'},{acceleration:'prefer-hardware'},{bitrate:2},{audioBitrate:64},{mute:true},{strip:false},{fps:24},{resolution:854},{mode:'trim'}]) assert.notEqual(conversionKey({...s,...changed}),key);
+  for(const changed of [{end:9},{format:'webm'},{codec:'avc'},{acceleration:'prefer-hardware'},{bitrate:2},{audioBitrate:64},{target:25},{mute:true},{strip:false},{fps:24},{resolution:854},{mode:'trim'}]) assert.notEqual(conversionKey({...s,...changed}),key);
 });
 
 test('source-aware auto quality preserves dimensions and fps while reducing budget', async () => {
