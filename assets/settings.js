@@ -168,7 +168,7 @@ export function availableCodecs(format, compatibility = false) {
 }
 
 export function conversionKey(s) {
-  return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.mute,s.strip,s.rateMode]);
+  return JSON.stringify([s.start,s.end,s.mode,s.format,s.codec,s.acceleration,s.resolution,s.fps,s.bitrate,s.audioBitrate,s.target,s.mute,s.strip,s.rateMode]);
 }
 
 
